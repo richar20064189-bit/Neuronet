@@ -1,0 +1,446 @@
+{
+  "tasks": [
+    {
+      "id": "task_1785674654503_ii4d9",
+      "goal": "Probar flujo de NeuroNet",
+      "status": "completed",
+      "plan": [
+        {
+          "id": "step_1",
+          "description": "Analizar el objetivo y detectar requisitos o decisiones pendientes."
+        },
+        {
+          "id": "step_2",
+          "description": "Pedir al agente buscador referencias y alternativas relevantes."
+        },
+        {
+          "id": "step_3",
+          "description": "Pedir al agente programador una propuesta técnica inicial."
+        },
+        {
+          "id": "step_4",
+          "description": "Presentar el resultado, sus limitaciones y los próximos pasos."
+        }
+      ],
+      "permissions": [
+        {
+          "id": "perm_1785674657778_r9xhp",
+          "purpose": "Investigar información pública para esta tarea",
+          "actions": [
+            "internet.search"
+          ],
+          "status": "active",
+          "expiresAt": "2026-08-02T13:44:17.778Z"
+        }
+      ],
+      "results": [
+        {
+          "id": "result_1785674662623_es1kc",
+          "status": "completed",
+          "summary": "La tarea está lista para revisión. El siguiente paso es convertir la propuesta en requisitos detallados.",
+          "limitations": [
+            "Este resultado es una simulación local; todavía no usa fuentes ni agentes externos."
+          ],
+          "createdAt": "2026-08-02T12:44:22.623Z"
+        }
+      ],
+      "createdAt": "2026-08-02T12:44:14.503Z",
+      "updatedAt": "2026-08-02T12:44:22.623Z"
+    },
+    {
+      "id": "task_1785674772496_x79kq",
+      "goal": "crea un apagina de cumpleaños",
+      "status": "cancelled",
+      "plan": [
+        {
+          "id": "step_1",
+          "description": "Analizar el objetivo y detectar requisitos o decisiones pendientes."
+        },
+        {
+          "id": "step_2",
+          "description": "Pedir al agente buscador referencias y alternativas relevantes."
+        },
+        {
+          "id": "step_3",
+          "description": "Pedir al agente programador una propuesta técnica inicial."
+        },
+        {
+          "id": "step_4",
+          "description": "Presentar el resultado, sus limitaciones y los próximos pasos."
+        }
+      ],
+      "permissions": [
+        {
+          "id": "perm_1785674777231_4fnmk",
+          "purpose": "Investigar información pública para esta tarea",
+          "actions": [
+            "internet.search"
+          ],
+          "status": "revoked",
+          "expiresAt": "2026-08-02T13:46:17.231Z"
+        }
+      ],
+      "results": [
+        {
+          "id": "result_1785674786214_ow0i4",
+          "status": "completed",
+          "summary": "La tarea está lista para revisión. El siguiente paso es convertir la propuesta en requisitos detallados.",
+          "limitations": [
+            "Este resultado es una simulación local; todavía no usa fuentes ni agentes externos."
+          ],
+          "createdAt": "2026-08-02T12:46:26.214Z"
+        }
+      ],
+      "createdAt": "2026-08-02T12:46:12.496Z",
+      "updatedAt": "2026-08-02T12:46:38.871Z"
+    }
+  ],
+  "events": [
+    {
+      "id": "evt_1785674654503_un893",
+      "taskId": "task_1785674654503_ii4d9",
+      "type": "task.created",
+      "summary": "Creaste una nueva tarea.",
+      "actor": "Usuario",
+      "permissionId": null,
+      "timestamp": "2026-08-02T12:44:14.503Z"
+    },
+    {
+      "id": "evt_1785674654503_4addp",
+      "taskId": "task_1785674654503_ii4d9",
+      "type": "plan.created",
+      "summary": "El agente personal preparó un plan para tu aprobación.",
+      "actor": "Agente personal",
+      "permissionId": null,
+      "timestamp": "2026-08-02T12:44:14.503Z"
+    },
+    {
+      "id": "evt_1785674657778_hklvf",
+      "taskId": "task_1785674654503_ii4d9",
+      "type": "plan.approved",
+      "summary": "Aprobaste el plan de trabajo.",
+      "actor": "Usuario",
+      "permissionId": null,
+      "timestamp": "2026-08-02T12:44:17.778Z"
+    },
+    {
+      "id": "evt_1785674657778_6idmi",
+      "taskId": "task_1785674654503_ii4d9",
+      "type": "permission.requested",
+      "summary": "El agente buscador solicita permiso para investigar información pública.",
+      "actor": "Agente buscador",
+      "permissionId": "perm_1785674657778_r9xhp",
+      "timestamp": "2026-08-02T12:44:17.778Z"
+    },
+    {
+      "id": "evt_1785674662623_8xepp",
+      "taskId": "task_1785674654503_ii4d9",
+      "type": "permission.granted",
+      "summary": "Autorizaste investigación de información pública.",
+      "actor": "Usuario",
+      "permissionId": "perm_1785674657778_r9xhp",
+      "timestamp": "2026-08-02T12:44:22.623Z"
+    },
+    {
+      "id": "evt_1785674662623_hrp8k",
+      "taskId": "task_1785674654503_ii4d9",
+      "type": "agent.started",
+      "summary": "El agente buscador comparó referencias y alternativas.",
+      "actor": "Agente buscador",
+      "permissionId": "perm_1785674657778_r9xhp",
+      "timestamp": "2026-08-02T12:44:22.623Z"
+    },
+    {
+      "id": "evt_1785674662623_279bb",
+      "taskId": "task_1785674654503_ii4d9",
+      "type": "agent.completed",
+      "summary": "El agente programador preparó una propuesta técnica inicial.",
+      "actor": "Agente programador",
+      "permissionId": null,
+      "timestamp": "2026-08-02T12:44:22.623Z"
+    },
+    {
+      "id": "evt_1785674662623_djr7f",
+      "taskId": "task_1785674654503_ii4d9",
+      "type": "task.completed",
+      "summary": "La tarea terminó y el resultado está listo para tu revisión.",
+      "actor": "Agente personal",
+      "permissionId": null,
+      "timestamp": "2026-08-02T12:44:22.623Z"
+    },
+    {
+      "id": "evt_1785674772496_9uv5o",
+      "taskId": "task_1785674772496_x79kq",
+      "type": "task.created",
+      "summary": "Creaste una nueva tarea.",
+      "actor": "Usuario",
+      "permissionId": null,
+      "timestamp": "2026-08-02T12:46:12.496Z"
+    },
+    {
+      "id": "evt_1785674772496_mntq4",
+      "taskId": "task_1785674772496_x79kq",
+      "type": "plan.created",
+      "summary": "El agente personal preparó un plan para tu aprobación.",
+      "actor": "Agente personal",
+      "permissionId": null,
+      "timestamp": "2026-08-02T12:46:12.496Z"
+    },
+    {
+      "id": "evt_1785674777233_yrtwo",
+      "taskId": "task_1785674772496_x79kq",
+      "type": "plan.approved",
+      "summary": "Aprobaste el plan de trabajo.",
+      "actor": "Usuario",
+      "permissionId": null,
+      "timestamp": "2026-08-02T12:46:17.233Z"
+    },
+    {
+      "id": "evt_1785674777233_uc816",
+      "taskId": "task_1785674772496_x79kq",
+      "type": "permission.requested",
+      "summary": "El agente buscador solicita permiso para investigar información pública.",
+      "actor": "Agente buscador",
+      "permissionId": "perm_1785674777231_4fnmk",
+      "timestamp": "2026-08-02T12:46:17.233Z"
+    },
+    {
+      "id": "evt_1785674786213_onve5",
+      "taskId": "task_1785674772496_x79kq",
+      "type": "permission.granted",
+      "summary": "Autorizaste investigación de información pública.",
+      "actor": "Usuario",
+      "permissionId": "perm_1785674777231_4fnmk",
+      "timestamp": "2026-08-02T12:46:26.213Z"
+    },
+    {
+      "id": "evt_1785674786213_8h2zf",
+      "taskId": "task_1785674772496_x79kq",
+      "type": "agent.started",
+      "summary": "El agente buscador comparó referencias y alternativas.",
+      "actor": "Agente buscador",
+      "permissionId": "perm_1785674777231_4fnmk",
+      "timestamp": "2026-08-02T12:46:26.213Z"
+    },
+    {
+      "id": "evt_1785674786214_zryba",
+      "taskId": "task_1785674772496_x79kq",
+      "type": "agent.completed",
+      "summary": "El agente programador preparó una propuesta técnica inicial.",
+      "actor": "Agente programador",
+      "permissionId": null,
+      "timestamp": "2026-08-02T12:46:26.214Z"
+    },
+    {
+      "id": "evt_1785674786214_ucz1z",
+      "taskId": "task_1785674772496_x79kq",
+      "type": "task.completed",
+      "summary": "La tarea terminó y el resultado está listo para tu revisión.",
+      "actor": "Agente personal",
+      "permissionId": null,
+      "timestamp": "2026-08-02T12:46:26.214Z"
+    },
+    {
+      "id": "evt_1785674798871_r9dpn",
+      "taskId": "task_1785674772496_x79kq",
+      "type": "permission.revoked",
+      "summary": "Revocaste el permiso. La tarea fue detenida.",
+      "actor": "Usuario",
+      "permissionId": "perm_1785674777231_4fnmk",
+      "timestamp": "2026-08-02T12:46:38.871Z"
+    }
+  ],
+  "messages": [
+    {
+      "id": "msg_1785674662623_2b7m1",
+      "version": "aip/0.1",
+      "taskId": "task_1785674654503_ii4d9",
+      "type": "task.request",
+      "from": "agent:personal:v0.1",
+      "to": "agent:search:v0.1",
+      "payload": {
+        "goal": "Probar flujo de NeuroNet",
+        "expectedOutput": "Referencias y alternativas públicas"
+      },
+      "permissionId": "perm_1785674657778_r9xhp",
+      "timestamp": "2026-08-02T12:44:22.623Z"
+    },
+    {
+      "id": "msg_1785674662623_2gpi4",
+      "version": "aip/0.1",
+      "taskId": "task_1785674654503_ii4d9",
+      "type": "task.accepted",
+      "from": "agent:search:v0.1",
+      "to": "agent:personal:v0.1",
+      "payload": {
+        "status": "accepted"
+      },
+      "permissionId": "perm_1785674657778_r9xhp",
+      "timestamp": "2026-08-02T12:44:22.623Z"
+    },
+    {
+      "id": "msg_1785674662623_7erxm",
+      "version": "aip/0.1",
+      "taskId": "task_1785674654503_ii4d9",
+      "type": "task.result",
+      "from": "agent:search:v0.1",
+      "to": "agent:personal:v0.1",
+      "payload": {
+        "summary": "Se prepararon referencias y alternativas para la propuesta."
+      },
+      "permissionId": "perm_1785674657778_r9xhp",
+      "timestamp": "2026-08-02T12:44:22.623Z"
+    },
+    {
+      "id": "msg_1785674662623_p3bre",
+      "version": "aip/0.1",
+      "taskId": "task_1785674654503_ii4d9",
+      "type": "task.request",
+      "from": "agent:personal:v0.1",
+      "to": "agent:programmer:v0.1",
+      "payload": {
+        "goal": "Probar flujo de NeuroNet",
+        "expectedOutput": "Propuesta técnica inicial"
+      },
+      "permissionId": null,
+      "timestamp": "2026-08-02T12:44:22.623Z"
+    },
+    {
+      "id": "msg_1785674662623_wby6g",
+      "version": "aip/0.1",
+      "taskId": "task_1785674654503_ii4d9",
+      "type": "task.accepted",
+      "from": "agent:programmer:v0.1",
+      "to": "agent:personal:v0.1",
+      "payload": {
+        "status": "accepted"
+      },
+      "permissionId": null,
+      "timestamp": "2026-08-02T12:44:22.623Z"
+    },
+    {
+      "id": "msg_1785674662623_bdka0",
+      "version": "aip/0.1",
+      "taskId": "task_1785674654503_ii4d9",
+      "type": "task.result",
+      "from": "agent:programmer:v0.1",
+      "to": "agent:personal:v0.1",
+      "payload": {
+        "summary": "Propuesta técnica inicial disponible para revisión."
+      },
+      "permissionId": null,
+      "timestamp": "2026-08-02T12:44:22.623Z"
+    },
+    {
+      "id": "msg_1785674786213_1oyal",
+      "version": "aip/0.1",
+      "taskId": "task_1785674772496_x79kq",
+      "type": "task.request",
+      "from": "agent:personal:v0.1",
+      "to": "agent:search:v0.1",
+      "payload": {
+        "goal": "crea un apagina de cumpleaños",
+        "expectedOutput": "Referencias y alternativas públicas"
+      },
+      "permissionId": "perm_1785674777231_4fnmk",
+      "timestamp": "2026-08-02T12:46:26.213Z"
+    },
+    {
+      "id": "msg_1785674786213_daxvv",
+      "version": "aip/0.1",
+      "taskId": "task_1785674772496_x79kq",
+      "type": "task.accepted",
+      "from": "agent:search:v0.1",
+      "to": "agent:personal:v0.1",
+      "payload": {
+        "status": "accepted"
+      },
+      "permissionId": "perm_1785674777231_4fnmk",
+      "timestamp": "2026-08-02T12:46:26.213Z"
+    },
+    {
+      "id": "msg_1785674786213_38i06",
+      "version": "aip/0.1",
+      "taskId": "task_1785674772496_x79kq",
+      "type": "task.result",
+      "from": "agent:search:v0.1",
+      "to": "agent:personal:v0.1",
+      "payload": {
+        "summary": "Se prepararon referencias y alternativas para la propuesta."
+      },
+      "permissionId": "perm_1785674777231_4fnmk",
+      "timestamp": "2026-08-02T12:46:26.213Z"
+    },
+    {
+      "id": "msg_1785674786214_6am8g",
+      "version": "aip/0.1",
+      "taskId": "task_1785674772496_x79kq",
+      "type": "task.request",
+      "from": "agent:personal:v0.1",
+      "to": "agent:programmer:v0.1",
+      "payload": {
+        "goal": "crea un apagina de cumpleaños",
+        "expectedOutput": "Propuesta técnica inicial"
+      },
+      "permissionId": null,
+      "timestamp": "2026-08-02T12:46:26.214Z"
+    },
+    {
+      "id": "msg_1785674786214_mgqqw",
+      "version": "aip/0.1",
+      "taskId": "task_1785674772496_x79kq",
+      "type": "task.accepted",
+      "from": "agent:programmer:v0.1",
+      "to": "agent:personal:v0.1",
+      "payload": {
+        "status": "accepted"
+      },
+      "permissionId": null,
+      "timestamp": "2026-08-02T12:46:26.214Z"
+    },
+    {
+      "id": "msg_1785674786214_ptpty",
+      "version": "aip/0.1",
+      "taskId": "task_1785674772496_x79kq",
+      "type": "task.result",
+      "from": "agent:programmer:v0.1",
+      "to": "agent:personal:v0.1",
+      "payload": {
+        "summary": "Propuesta técnica inicial disponible para revisión."
+      },
+      "permissionId": null,
+      "timestamp": "2026-08-02T12:46:26.214Z"
+    }
+  ],
+  "agents": [
+    {
+      "id": "agent:personal:v0.1",
+      "name": "Agente personal",
+      "capabilities": [
+        "plan",
+        "coordinate"
+      ],
+      "aipVersion": "aip/0.1",
+      "status": "active"
+    },
+    {
+      "id": "agent:search:v0.1",
+      "name": "Agente buscador",
+      "capabilities": [
+        "search",
+        "compare"
+      ],
+      "aipVersion": "aip/0.1",
+      "status": "active"
+    },
+    {
+      "id": "agent:programmer:v0.1",
+      "name": "Agente programador",
+      "capabilities": [
+        "propose_software"
+      ],
+      "aipVersion": "aip/0.1",
+      "status": "active"
+    }
+  ]
+}

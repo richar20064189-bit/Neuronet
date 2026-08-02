@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>NeuroNet · Reference Implementation</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main>
+      <p class="eyebrow">NeuroNet · v0.1</p>
+      <h1>Reference Implementation</h1>
+      <p class="lede">Valida el núcleo del protocolo en local. No es un producto ni una red distribuida.</p>
+      <section class="panel">
+        <label for="goal">Solicitud del usuario</label>
+        <textarea id="goal" placeholder="Ej.: Diseñar los requisitos iniciales de una API para agentes."></textarea>
+        <button id="run">Ejecutar flujo de referencia</button>
+        <p id="error" role="alert"></p>
+      </section>
+      <section id="result" hidden></section>
+      <section class="panel">
+        <div class="section-title"><h2>Ejecuciones locales</h2><button class="secondary" id="refresh">Actualizar</button></div>
+        <div id="runs" class="runs"></div>
+      </section>
+      <footer>Simulado: confianza, pagos, reputación, SDK, nube y servicios distribuidos.</footer>
+    </main>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
