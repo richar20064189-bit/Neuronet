@@ -1,23 +1,14 @@
 import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { InMemoryAgentRegistry } from "./src/registry/in-memory-agent-registry.mjs";
-import { CapabilityDiscovery } from "./src/discovery/capability-discovery.mjs";
-import { ReferenceNegotiator } from "./src/negotiation/reference-negotiator.mjs";
-import { ReferenceAgentInvoker } from "./src/invocation/reference-agent-invoker.mjs";
-import { JsonEvidenceLog } from "./src/evidence/json-evidence-log.mjs";
-import { JsonRunStore } from "./src/storage/json-run-store.mjs";
-import { ReferenceFlow } from "./src/application/reference-flow.mjs";
+import { createCoreFlow } from "../kernel/create-core-flow.mjs";
+import { CoreFlowError } from "../kernel/core-flow-error.mjs";
+import { referenceAgents } from "../kernel/reference-agents.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
-const registry = new InMemoryAgentRegistry();
-const discovery = new CapabilityDiscovery(registry);
-const negotiator = new ReferenceNegotiator();
-const invoker = new ReferenceAgentInvoker(registry);
-const evidenceLog = new JsonEvidenceLog(path.join(root, "data", "reference-evidence.json"));
-const runStore = new JsonRunStore(path.join(root, "data", "reference-runs.json"));
-const flow = new ReferenceFlow({ discovery, negotiator, invoker, evidenceLog, runStore });
+const runs = [];
 
 const mime = { ".html": "text/html; charset=utf-8", ".js": "application/javascript; charset=utf-8", ".css": "text/css; charset=utf-8" };
 
@@ -35,16 +26,25 @@ async function body(req) {
 const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url, "http://localhost");
-    if (req.method === "GET" && url.pathname === "/api/agents") return send(res, 200, { agents: await registry.list() });
-    if (req.method === "GET" && url.pathname === "/api/runs") return send(res, 200, { runs: await runStore.list() });
+    if (req.method === "GET" && url.pathname === "/api/agents") return send(res, 200, { agents: referenceAgents });
+    if (req.method === "GET" && url.pathname === "/api/runs") return send(res, 200, { runs });
     if (req.method === "GET" && url.pathname.startsWith("/api/runs/")) {
-      const run = await runStore.get(url.pathname.split("/").pop());
+      const run = runs.find((entry) => entry.id === url.pathname.split("/").pop());
       return run ? send(res, 200, { run }) : send(res, 404, { error: "Run not found" });
     }
     if (req.method === "POST" && url.pathname === "/api/runs") {
       const input = await body(req);
       if (typeof input.goal !== "string" || !input.goal.trim()) return send(res, 400, { error: "goal is required" });
-      return send(res, 201, { run: await flow.execute({ goal: input.goal.trim() }) });
+      const app = createCoreFlow();
+      const execution = await app.kernel.execute({
+        agents: referenceAgents,
+        goal: input.goal.trim(),
+        requested_capability: "software-planning",
+        correlation_id: randomUUID(),
+      });
+      const run = { id: execution.correlation_id, status: execution.result.status, createdAt: new Date().toISOString(), goal: input.goal.trim(), execution };
+      runs.unshift(run);
+      return send(res, 201, { run });
     }
 
     const requested = url.pathname === "/" ? "/index.html" : url.pathname;
@@ -56,6 +56,7 @@ const server = createServer(async (req, res) => {
   } catch (error) {
     if (error?.code === "ENOENT") return send(res, 404, { error: "Not found" });
     if (error instanceof SyntaxError) return send(res, 400, { error: "Invalid JSON" });
+    if (error instanceof CoreFlowError) return send(res, 422, { error: error.code, message: error.message });
     console.error(error);
     send(res, 500, { error: "Reference implementation error" });
   }
