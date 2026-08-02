@@ -1,0 +1,1 @@
+{"id":"V-09 protocol.error","kind":"message","expected":{"valid":true},"message":{"aip_version":"aip/0.1","message_id":"m-09","correlation_id":"c-09","message_type":"protocol.error","sent_at":"2026-08-02T00:00:00.000Z","sender":"agent:b","recipient":"agent:a","payload":{"code":"invalid_envelope","summary":"Invalid","recoverable":false}}}

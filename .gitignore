@@ -9,3 +9,6 @@ reference/web-console/data/reference-runs.json
 .env
 .env.*
 !.env.example
+
+# Local Node.js dependencies
+node_modules/

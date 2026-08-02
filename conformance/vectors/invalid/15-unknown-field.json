@@ -1,0 +1,1 @@
+{"id":"V-15 unknown unprefixed field","kind":"message","expected":{"valid":false},"message":{"aip_version":"aip/0.1","message_id":"m-15","correlation_id":"c-15","message_type":"capability.query","sent_at":"2026-08-02T00:00:00.000Z","sender":"agent:a","recipient":"agent:b","provider_data":"invalid","payload":{"capability":"planning","aip_version":"aip/0.1"}}}

@@ -1,0 +1,1 @@
+{"id":"V-10 task.cancel","kind":"message","expected":{"valid":true},"message":{"aip_version":"aip/0.1","message_id":"m-10","correlation_id":"c-10","message_type":"task.cancel","sent_at":"2026-08-02T00:00:00.000Z","sender":"agent:a","recipient":"agent:b","task_id":"t-10","payload":{"reason":"cancelled_by_sender"}}}

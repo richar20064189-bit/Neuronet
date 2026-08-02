@@ -1,0 +1,1 @@
+{"id":"V-08 task.error","kind":"message","expected":{"valid":true},"message":{"aip_version":"aip/0.1","message_id":"m-08","correlation_id":"c-08","message_type":"task.error","sent_at":"2026-08-02T00:00:00.000Z","sender":"agent:b","recipient":"agent:a","task_id":"t-08","payload":{"code":"agent_unavailable","summary":"Unavailable","recoverable":true}}}

@@ -1,0 +1,1 @@
+{"id":"V-12 missing sender","kind":"message","expected":{"valid":false},"message":{"aip_version":"aip/0.1","message_id":"m-12","correlation_id":"c-12","message_type":"capability.query","sent_at":"2026-08-02T00:00:00.000Z","recipient":"agent:b","payload":{"capability":"planning","aip_version":"aip/0.1"}}}

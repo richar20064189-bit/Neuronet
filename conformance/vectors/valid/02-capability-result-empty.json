@@ -1,0 +1,1 @@
+{"id":"V-02 capability.result empty","kind":"message","expected":{"valid":true},"message":{"aip_version":"aip/0.1","message_id":"m-02","correlation_id":"c-02","message_type":"capability.result","sent_at":"2026-08-02T00:00:00.000Z","sender":"agent:b","recipient":"agent:a","payload":{"capability":"planning","aip_version":"aip/0.1","candidates":[]}}}

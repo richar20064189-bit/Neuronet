@@ -1,0 +1,1 @@
+{"id":"V-05 task.request with task_id","kind":"message","expected":{"valid":true},"message":{"aip_version":"aip/0.1","message_id":"m-05","correlation_id":"c-05","message_type":"task.request","sent_at":"2026-08-02T00:00:00.000Z","sender":"agent:a","recipient":"agent:b","task_id":"t-05","payload":{"goal":"Plan","requested_capability":"planning"}}}

@@ -1,0 +1,10 @@
+{
+  "suite": "AIP Core v0.1 Conformance Suite",
+  "suite_version": "0.1.0",
+  "aip_version": "aip/0.1",
+  "json_schema_draft": "2020-12",
+  "node_version": "18.20.8",
+  "ajv_version": "8.17.1",
+  "network_required": false,
+  "vector_count": 21
+}

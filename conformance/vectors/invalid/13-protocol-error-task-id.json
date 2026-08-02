@@ -1,0 +1,1 @@
+{"id":"V-13 protocol.error task_id","kind":"message","expected":{"valid":false},"message":{"aip_version":"aip/0.1","message_id":"m-13","correlation_id":"c-13","message_type":"protocol.error","sent_at":"2026-08-02T00:00:00.000Z","sender":"agent:b","recipient":"agent:a","task_id":"t-13","payload":{"code":"invalid_envelope","summary":"Invalid","recoverable":false}}}
