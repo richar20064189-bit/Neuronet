@@ -55,7 +55,24 @@ export class CoreFlowKernel {
       event_type: "task.invoked",
       data: { task_id: task.task_id, agent_id: task.agent_id },
     });
-    const result = await this.invocation.invoke(task);
+    let result;
+    try {
+      result = await this.invocation.invoke(task);
+    } catch (error) {
+      if (error instanceof CoreFlowError) {
+        await this.evidence.append({
+          correlation_id: request.correlation_id,
+          invocation_id: task.invocation_id,
+          event_type: "task.invocation_failed",
+          data: {
+            task_id: task.task_id,
+            agent_id: task.agent_id,
+            error_code: error.code,
+          },
+        });
+      }
+      throw error;
+    }
     const resultEvent = await this.evidence.append({
       correlation_id: request.correlation_id,
       invocation_id: task.invocation_id,

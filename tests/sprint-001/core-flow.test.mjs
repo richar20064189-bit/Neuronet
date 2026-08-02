@@ -60,6 +60,44 @@ test("rejects an unavailable agent during invocation", async () => {
   await assert.rejects(() => new LocalAgentInvoker(registry).invoke(invocationFor("agent-unavailable")), hasCode("agent_unavailable"));
 });
 
+test("records invocation failure evidence and preserves the original kernel error", async () => {
+  const app = createCoreFlow();
+  app.kernel.invocation = {
+    async invoke() {
+      throw new CoreFlowError("invocation_failed", "local agent adapter failed");
+    },
+  };
+  await assert.rejects(() => app.kernel.execute({ agents: [agentA, agentB], goal: "Create a plan", requested_capability: "software-planning", correlation_id: "corr-invocation-failure" }), hasCode("invocation_failed"));
+  const events = await app.evidence.listByCorrelation("corr-invocation-failure");
+  const failure = events.find((event) => event.event_type === "task.invocation_failed");
+  const selection = events.find((event) => event.event_type === "candidate.selected");
+  assert.ok(selection);
+  assert.ok(failure);
+  assert.equal(failure.correlation_id, "corr-invocation-failure");
+  assert.ok(failure.invocation_id);
+  assert.equal(failure.data.agent_id, "agent-a");
+  assert.equal(failure.data.error_code, "invocation_failed");
+  assert.equal("stack" in failure.data, false);
+  assert.equal(events.some((event) => event.event_type === "task.result_received"), false);
+});
+
+test("fails closed when writing invocation failure evidence fails", async () => {
+  const events = [];
+  const app = createCoreFlow({
+    evidence: {
+      store: {
+        async append(event) {
+          if (event.event_type === "task.invocation_failed") throw new Error("evidence store unavailable");
+          events.push(event);
+        },
+        async list() { return events; },
+      },
+    },
+  });
+  app.kernel.invocation = { async invoke() { throw new CoreFlowError("invocation_failed", "local agent adapter failed"); } };
+  await assert.rejects(() => app.kernel.execute({ agents: [agentA, agentB], goal: "Create a plan", requested_capability: "software-planning", correlation_id: "corr-failure-evidence-write" }), hasCode("evidence_write_failed"));
+});
+
 test("executes the full flow with correct correlation and append-only evidence", async () => {
   const app = createCoreFlow();
   const response = await app.kernel.execute({ agents: [agentA, agentB], goal: "Create a plan", requested_capability: "software-planning", correlation_id: "corr-001" });
