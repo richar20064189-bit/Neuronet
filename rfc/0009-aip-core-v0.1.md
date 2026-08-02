@@ -12,7 +12,7 @@ Este documento define una propuesta consolidada para el núcleo mínimo implemen
 
 ## 2. Resumen
 
-AIP Core v0.1 define un sobre de mensaje, correlación, identidad lógica, siete mensajes iniciales, transiciones básicas de tareas, errores estructurados, referencias de evidencia y requisitos de conformance. Su propósito es permitir que dos implementaciones independientes intercambien una consulta de capacidad o una tarea sin exigir un Marketplace, proveedor de IA, método de pago, transporte o sistema de identidad central.
+AIP Core v0.1 define un sobre de mensaje, correlación, identidad lógica, ocho mensajes iniciales, transiciones básicas de tareas, errores estructurados, referencias de evidencia y requisitos de conformance. Su propósito es permitir que dos implementaciones independientes intercambien una consulta de capacidad o una tarea sin exigir un Marketplace, proveedor de IA, método de pago, transporte o sistema de identidad central.
 
 ## 3. Motivación
 
@@ -69,7 +69,7 @@ Todo mensaje Core MUST ser un objeto con exactamente los siguientes campos oblig
 }
 ```
 
-`task_id` MAY aparecer en el sobre. Es MUST para `task.accepted`, `task.result`, `task.error` y `task.cancel`; es MUST NOT para `capability.query` y `capability.result`; y es MAY para `task.request` cuando el emisor crea y comunica el identificador de la tarea en el mismo mensaje.
+`task_id` MAY aparecer en el sobre solo donde este RFC lo permite. Es MUST para `task.accepted`, `task.result`, `task.error` y `task.cancel`; es MUST NOT para `capability.query`, `capability.result` y `protocol.error`; y es MAY para `task.request` cuando el emisor crea y comunica el identificador de la tarea en el mismo mensaje. Por tanto, `task.error` siempre está asociado a una tarea conocida y `protocol.error` puede representar un fallo anterior a la creación de una tarea.
 
 | Campo | Reglas |
 | --- | --- |
@@ -95,10 +95,11 @@ Los únicos tipos Core iniciales son:
 | `task.request` | Solicitar una tarea nueva. |
 | `task.accepted` | Aceptar una tarea para ejecución. |
 | `task.result` | Entregar el resultado estructurado producido por el agente. |
-| `task.error` | Informar un fallo estructurado de tarea o protocolo. |
+| `task.error` | Informar un fallo estructurado asociado a una tarea conocida. |
 | `task.cancel` | Solicitar o confirmar la cancelación de una tarea. |
+| `protocol.error` | Informar un fallo estructurado antes de crear o asociar una tarea. |
 
-Un receptor MUST responder a un tipo desconocido con `task.error` cuando existe `task_id`; de otro modo MUST rechazarlo localmente con un error estructurado de protocolo equivalente a `unsupported_message_type`.
+Los ocho tipos de esta tabla son los tipos iniciales de AIP Core v0.1. Cuando todavía sea posible producir una respuesta AIP, un receptor MUST usar `protocol.error` para `invalid_envelope`, `unsupported_aip_version`, `unsupported_message_type`, `message_id_conflict`, un payload inválido de `capability.query` y cualquier otro fallo anterior a la creación de una tarea. Un receptor MUST usar `task.error` solo cuando conoce el `task_id` de la tarea afectada.
 
 ## 10. Esquema de cada payload
 
@@ -182,9 +183,24 @@ Un receptor MUST responder a un tipo desconocido con `task.error` cuando existe 
 }
 ```
 
-`code`, `summary` y `recoverable` MUST estar presentes. `retry_after`, si existe, MUST ser ISO 8601 UTC. `details` MAY incluir información segura para diagnóstico, pero MUST NOT contener secretos, credenciales, trazas, prompts internos ni datos personales no autorizados. `evidence_references` MAY estar presente solo para evidencia ya existente.
+`task.error` MUST incluir `task_id` en el sobre. `code`, `summary` y `recoverable` MUST estar presentes. `retry_after`, si existe, MUST ser ISO 8601 UTC. `details` MAY incluir información segura para diagnóstico, pero MUST NOT contener secretos, credenciales, trazas, prompts internos ni datos personales no autorizados. `evidence_references` MAY estar presente solo para evidencia ya existente.
 
-### 10.7 `task.cancel`
+### 10.7 `protocol.error`
+
+```json
+{
+  "code": "unsupported_aip_version",
+  "summary": "La versión AIP no es compatible.",
+  "recoverable": false,
+  "related_message_id": "msg_01H...",
+  "retry_after": "2026-08-02T12:05:00.000Z",
+  "details": {}
+}
+```
+
+`code`, `summary` y `recoverable` MUST estar presentes. `related_message_id` MAY identificar el mensaje que causó el error. `retry_after`, si existe, MUST ser ISO 8601 UTC. `details` MAY incluir información segura para diagnóstico, pero MUST NOT contener secretos, credenciales, trazas, prompts internos ni datos personales no autorizados. `protocol.error` MUST NOT incluir `task_id`.
+
+### 10.8 `task.cancel`
 
 ```json
 {
@@ -210,11 +226,13 @@ stateDiagram-v2
   cancelled --> [*]
 ```
 
-Un `task.result` MUST NOT seguir a un estado terminal `failed` o `cancelled`. Un `task.error` terminal MUST NOT convertirse posteriormente en resultado exitoso para el mismo `task_id`; una nueva tentativa MUST usar un nuevo `task_id` y MAY conservar `correlation_id` si pertenece a la misma interacción de alto nivel.
+`protocol.error` no participa en el ciclo de vida de una tarea porque no tiene `task_id`. Un `task.result` MUST NOT seguir a un estado terminal `failed` o `cancelled`. Un `task.error` terminal MUST NOT convertirse posteriormente en resultado exitoso para el mismo `task_id`; una nueva tentativa MUST usar un nuevo `task_id` y MAY conservar `correlation_id` si pertenece a la misma interacción de alto nivel.
 
 ## 12. Idempotencia
 
-Un receptor MUST conservar los `message_id` procesados durante una ventana documentada. Al recibir un duplicado del mismo emisor y mismo contenido semántico, MUST NOT ejecutar de nuevo una tarea ni crear evidencia duplicada; SHOULD volver a emitir o recuperar la respuesta previamente producida. Si un `message_id` duplicado llega con contenido distinto, MUST rechazarlo con `message_id_conflict`.
+Un receptor MUST conservar los `message_id` procesados durante una ventana documentada. Para AIP Core v0.1, dos mensajes con el mismo `message_id` son equivalentes solo si, después de parsear JSON, coinciden todos los campos Core del sobre, `task_id` cuando exista, todos los campos opcionales reconocidos y el `payload` completo. El orden de propiedades JSON y el whitespace no importan; el orden de los elementos de arreglos sí importa. Los campos de transporte externos al sobre no participan en la comparación.
+
+Al recibir un duplicado equivalente del mismo emisor, el receptor MUST NOT ejecutar de nuevo una tarea ni crear evidencia duplicada; SHOULD volver a emitir o recuperar la respuesta previamente producida. Si el mismo `message_id` contiene cualquier diferencia relevante según esta regla, el receptor MUST responder `protocol.error` con código `message_id_conflict`. La canonización criptográfica normativa queda fuera de AIP Core v0.1 y pertenece a una futura extensión de seguridad.
 
 ## 13. Orden
 
@@ -228,28 +246,28 @@ Un participante autorizado MAY enviar `task.cancel` antes o después de `task.ac
 
 El registro mínimo de códigos Core es:
 
-| Código | Uso |
-| --- | --- |
-| `invalid_envelope` | Falta o no es válido un campo del sobre. |
-| `unsupported_aip_version` | No existe compatibilidad de `aip_version`. |
-| `unsupported_message_type` | El tipo no pertenece al Core soportado. |
-| `message_id_conflict` | Un ID duplicado tiene contenido diferente. |
-| `invalid_request` | El payload de solicitud no cumple el esquema. |
-| `capability_unavailable` | No hay candidato compatible o disponible. |
-| `agent_not_found` | La identidad o agente solicitado no es conocido. |
-| `agent_unavailable` | El agente no acepta la tarea en ese momento. |
-| `invocation_failed` | La ejecución no pudo completarse. |
-| `invalid_task_state` | La transición solicitada no es válida. |
-| `cancelled` | La tarea fue cancelada. |
-| `evidence_unavailable` | La evidencia solicitada no puede referenciarse. |
+| Código | Uso | Tipo de error |
+| --- | --- | --- |
+| `invalid_envelope` | Falta o no es válido un campo del sobre. | `protocol.error` si es posible responder. |
+| `unsupported_aip_version` | No existe compatibilidad de `aip_version`. | `protocol.error`. |
+| `unsupported_message_type` | El tipo no pertenece al Core soportado. | `protocol.error`. |
+| `message_id_conflict` | Un ID duplicado tiene contenido diferente. | `protocol.error`. |
+| `invalid_request` | El payload no cumple el esquema. | `protocol.error` antes de crear tarea; `task.error` para una tarea conocida. |
+| `capability_unavailable` | No hay candidato compatible o disponible. | `capability.result` vacío para discovery; `task.error` si afecta una tarea conocida. |
+| `agent_not_found` | La identidad o agente solicitado no es conocido. | `task.error` para una tarea conocida. |
+| `agent_unavailable` | El agente no acepta la tarea en ese momento. | `task.error` para una tarea conocida. |
+| `invocation_failed` | La ejecución no pudo completarse. | `task.error` para una tarea conocida. |
+| `invalid_task_state` | La transición solicitada no es válida. | `task.error` para una tarea conocida. |
+| `cancelled` | La tarea fue cancelada. | `task.error` para una tarea conocida. |
+| `evidence_unavailable` | La evidencia solicitada no puede referenciarse. | `task.error` para una tarea conocida. |
 
-Una implementación MUST preferir `task.error` a un error de transporte no estructurado cuando pueda responder AIP. Los códigos de autenticación y autorización definitivos se reservan para una extensión de seguridad.
+Los errores anteriores a una tarea MUST usar `protocol.error`; los asociados a una tarea conocida MUST usar `task.error`. Una implementación MUST preferir estos mensajes a un error de transporte no estructurado cuando pueda responder AIP. Los códigos de autenticación y autorización definitivos se reservan para una extensión de seguridad.
 
 ## 16. Evidencia
 
 `evidence_references` es un arreglo de referencias opacas o localizables que MUST identificar evidencia ya existente y MAY aparecer en `task.error`. Un `task.result` Core no requiere referencias de evidencia para ser válido.
 
-Para evitar dependencia circular, una implementación MAY: (1) producir y conservar el `task.result` original; (2) persistir eventos o evidencia; y (3) emitir después una envoltura de respuesta local, un evento adicional o una extensión que enlace el resultado con referencias. Ese paso MUST NOT cambiar el contenido original del resultado ni exigir que el agente conozca la persistencia del coordinador.
+Para evitar dependencia circular, una implementación MAY producir y conservar el `task.result` original y después persistir eventos o evidencia. Ese paso MUST NOT cambiar el contenido original del resultado ni exigir que el agente conozca la persistencia del coordinador. Una futura extensión Evidence MAY definir el mensaje o evento que enlace el resultado con referencias posteriores; tal enlace no es un requisito de AIP Core v0.1.
 
 El formato, acceso, integridad, retención y exportación de evidencia quedan para una extensión de Evidence.
 
@@ -284,9 +302,9 @@ Una implementación puede declarar **“AIP Core v0.1 compatible”** solo si:
 4. conserva `correlation_id` en respuestas derivadas;
 5. procesa `capability.query` y emite `capability.result`;
 6. procesa `task.request`;
-7. emite `task.accepted`, `task.result` o `task.error` según corresponda;
+7. emite `task.accepted`, `task.result` o `task.error` para una tarea conocida según corresponda;
 8. procesa `task.cancel`;
-9. emite errores estructurados;
+9. emite `protocol.error` para fallos anteriores a una tarea cuando pueda responder AIP;
 10. pasa los vectores públicos de la sección 21.
 
 La declaración SHOULD identificar el perfil de transporte, almacenamiento y seguridad usado, sin presentarlos como requisitos del Core.
@@ -299,34 +317,34 @@ La suite pública de conformance MUST incluir al menos:
 2. `capability.result` vacío válido;
 3. descubrimiento con candidato compatible;
 4. `task.request` seguido por `task.accepted` y `task.result` válido;
-5. `task.request` seguido por `task.error` seguro;
-6. versión incompatible rechazada;
-7. campo obligatorio ausente rechazado;
-8. `message_id` duplicado idempotente;
-9. `message_id` duplicado con contenido distinto rechazado;
+5. `task.request` seguido por `task.error` seguro y con `task_id`;
+6. versión incompatible rechazada con `protocol.error` sin `task_id`;
+7. payload inválido de `capability.query` rechazado con `protocol.error` sin `task_id`;
+8. `message_id` duplicado equivalente idempotente;
+9. `message_id` duplicado con cualquier diferencia relevante rechazado con `protocol.error` y `message_id_conflict`;
 10. resultado tras cancelación rechazado;
-11. preservación de `correlation_id` y `task_id`;
-12. referencias de evidencia emitidas después de crear el resultado sin mutarlo.
+11. preservación de `correlation_id` y `task_id`.
+12. sobre inválido que, cuando sea posible responder AIP, genera `protocol.error` sin `task_id`.
 
 ## 22. Relación con RFC 0002–0008
 
 | RFC | Decisión de este RFC |
 | --- | --- |
-| 0002 | Adopta mensajes y ciclo de tarea, pero reemplaza para Core los nombres del sobre y limita sus tipos a siete. `task.update`, `permission.request`, `permission_token` y la exigencia de evidencia en el resultado pasan a extensiones. |
+| 0002 | Adopta mensajes y ciclo de tarea, pero reemplaza para Core los nombres del sobre y define ocho tipos, incluido `protocol.error` para fallos sin tarea. `task.update`, `permission.request`, `permission_token` y la exigencia de evidencia en el resultado pasan a extensiones. |
 | 0003 | Adopta la compatibilidad por capacidad y versión. Modifica su scope: Marketplace, ranking, precio, reputación, riesgo y negociación no pertenecen al Core. |
-| 0004 | Adopta evidencia como referencia protegible y la separación entre resultado y revisión. Modifica la exigencia de `evidence_references` en todo resultado: el Core permite que se emitan posteriormente sin mutar el resultado. Reputación queda fuera. |
+| 0004 | Adopta evidencia como referencia protegible y la separación entre resultado y revisión. Modifica la exigencia de `evidence_references` en todo resultado: el Core permite evidencia ya existente, pero no define un enlace posterior. Una futura extensión Evidence podrá hacerlo sin mutar el resultado. Reputación queda fuera. |
 | 0005 | Pagos y autorización económica permanecen fuera del Core. |
 | 0006 | Firma, control de claves, autenticación y revocación siguen como extensión relacionada; no son precondición de conformance Core. |
 | 0007 | Adopta idempotencia, trazabilidad y errores no reintentables. Modifica la premisa de HTTPS base: el Core no exige transporte. Reintentos y tiempos de espera son perfiles de transporte. |
 | 0008 | Adopta `aip/0.1` y rechazo de incompatibilidad. Aclara que versión AIP, versión de agente y versión de esquema de capacidad son conceptos distintos. |
 
-Contradicciones encontradas: RFC 0002 usa nombres de sobre distintos y mezcla permiso con transporte de mensaje; RFC 0003 vuelve Marketplace y criterios económicos parte práctica del discovery; RFC 0004 crea una posible dependencia circular entre resultado y evidencia; RFC 0007 presupone HTTPS; y los RFC no separan consistentemente las tres clases de versión. Este RFC las resuelve solo para AIP Core v0.1.
+Contradicciones encontradas: RFC 0002 usa nombres de sobre distintos, no define un error previo a tarea y mezcla permiso con transporte de mensaje; RFC 0003 vuelve Marketplace y criterios económicos parte práctica del discovery; RFC 0004 crea una posible dependencia circular entre resultado y evidencia; RFC 0007 presupone HTTPS; y los RFC no separan consistentemente las tres clases de versión. Este RFC las resuelve solo para AIP Core v0.1.
 
 ## 23. Compatibilidad con Sprint 001
 
 Sprint 001 es una implementación de referencia local, no una implementación completa de AIP Core. Es compatible conceptualmente con: agentes con `aip/0.1`, capacidades, `correlation_id`, selección explícita, `task_id`, resultado estructurado, evidencia append-only y errores auditables.
 
-No cumple todavía la conformance de la sección 20 porque no genera el sobre Core ni procesa los siete mensajes. `invocation_id` y `operation_id` son identificadores locales de ejecución y auditoría; MUST NOT sustituir a `message_id` o `task_id` en una implementación interoperable.
+No cumple todavía la conformance de la sección 20 porque no genera el sobre Core ni procesa los ocho mensajes. `invocation_id` y `operation_id` son identificadores locales de ejecución y auditoría; MUST NOT sustituir a `message_id` o `task_id` en una implementación interoperable.
 
 ## 24. Decisiones abiertas
 
@@ -334,7 +352,7 @@ No cumple todavía la conformance de la sección 20 porque no genera el sobre Co
 2. Algoritmos, canonización y rotación de firmas.
 3. Esquema formal JSON Schema y registro de extensiones.
 4. Ventana mínima de deduplicación, límites de tamaño y perfiles de almacenamiento.
-5. Formato, acceso e integridad verificable de evidencia.
+5. Formato, acceso e integridad verificable de evidencia, incluido un mensaje o evento de enlace posterior a `task.result`.
 6. Perfiles de transporte, entrega asíncrona y reintentos.
 7. Gobernanza del registro de capacidades y códigos de error.
 
@@ -343,5 +361,5 @@ No cumple todavía la conformance de la sección 20 porque no genera el sobre Co
 1. Publicar JSON Schema y vectores de prueba de este RFC sin cambiar los RFC históricos.
 2. Añadir un adaptador de sobre AIP a la referencia del Sprint 001, manteniendo sus módulos reemplazables.
 3. Implementar conformance local para discovery, solicitud, aceptación, resultado, error y cancelación.
-4. Definir extensiones separadas de Evidence, Security, Transport y Capability Registry.
+4. Definir extensiones separadas de Evidence, Security, Transport y Capability Registry; Evidence definirá el enlace posterior entre un resultado inmutable y referencias de evidencia.
 5. Validar interoperabilidad entre dos implementaciones independientes antes de promover AIP Core más allá de propuesta.
