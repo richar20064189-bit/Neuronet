@@ -2,11 +2,17 @@ const $ = selector => document.querySelector(selector);
 const escape = value => String(value).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 function renderRun(run) {
+  const execution = run.execution;
   $("#result").hidden = false;
   $("#result").innerHTML = `
     <h2>Flujo completado</h2>
-    <p class="response">${escape(run.response.summary)}</p>
-    <ol class="trace">${run.trace.map(item => `<li><strong>${escape(item.stage)}</strong><pre>${escape(JSON.stringify(item.data, null, 2))}</pre></li>`).join("")}</ol>`;
+    <p class="response">${escape(execution.result.summary)}</p>
+    <ol class="trace">
+      <li><strong>Correlación</strong><pre>${escape(execution.correlation_id)}</pre></li>
+      <li><strong>Invocación</strong><pre>${escape(execution.invocation_id)}</pre></li>
+      <li><strong>Resultado estructurado</strong><pre>${escape(JSON.stringify(execution.result, null, 2))}</pre></li>
+      <li><strong>Evidencia</strong><pre>${escape(JSON.stringify(execution.evidence_references, null, 2))}</pre></li>
+    </ol>`;
 }
 
 async function loadRuns() {
