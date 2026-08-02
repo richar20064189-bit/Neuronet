@@ -32,7 +32,7 @@ El sprint incluye únicamente:
 - Búsqueda determinista por una capacidad declarada.
 - Selección explícita de un agente candidato disponible.
 - Invocación local de una tarea de bajo riesgo.
-- Resultado estructurado con estado, resumen, limitaciones y referencias de evidencia.
+- Resultado estructurado producido por el agente y respuesta final compuesta por el kernel con referencias de evidencia.
 - Registro local append-only de los eventos observables de la interacción.
 - Pruebas unitarias e integración del flujo descrito en este documento.
 
@@ -65,7 +65,7 @@ El kernel selecciona de forma explícita uno de los candidatos retornados y env�
 
 ### CU-04 — Recibir un resultado y evidencia
 
-El agente devuelve un resultado estructurado. El kernel registra los eventos de la interacción y guarda referencias de evidencia asociadas a la invocación y al resultado.
+El agente devuelve un resultado estructurado sin referencias de evidencia. El kernel registra los eventos de la interacción y devuelve una respuesta final que incluye las referencias creadas.
 
 ### CU-05 — Informar un fallo controlado
 
@@ -132,6 +132,7 @@ Los datos son locales y de prueba. La persistencia es reemplazable y no define A
 | `aip_version` | string | `aip/0.1`. |
 | `goal` | string | Obligatorio y no vacío. |
 | `requested_capability` | string | Debe coincidir con la búsqueda que produjo el candidato. |
+| `correlation_id` | string | Obligatorio; identifica el flujo completo. |
 | `created_at` | timestamp ISO 8601 | Asignado al crear la invocación. |
 
 ### StructuredResult
@@ -143,15 +144,26 @@ Los datos son locales y de prueba. La persistencia es reemplazable y no define A
 | `summary` | string | Obligatorio cuando el estado es `completed`. |
 | `limitations` | string[] | Siempre presente; puede estar vacío. |
 | `output_references` | string[] | Referencias locales o vacías; no archivos privados embebidos. |
-| `evidence_references` | string[] | Referencias a eventos de evidencia. |
+
+`StructuredResult` es producido por el agente y no contiene `evidence_references`: esas referencias todavía no existen cuando termina la invocación.
+
+### ExecutionResponse
+
+| Campo | Tipo | Regla |
+| --- | --- | --- |
+| `result` | `StructuredResult` | Resultado recibido desde invocation, sin alterarlo. |
+| `evidence_references` | string[] | Referencias creadas por evidence después de registrar el resultado. |
+| `correlation_id` | string | Obligatorio; identifica todos los eventos del flujo. |
+| `invocation_id` | string | Obligatorio en una respuesta de ejecución; identifica la invocación asociada. |
 
 ### EvidenceEvent
 
 | Campo | Tipo | Regla |
 | --- | --- | --- |
 | `event_id` | string | Único e inmutable. |
-| `task_id` | string | Correlación obligatoria. |
-| `invocation_id` | string | Obligatorio desde la invocación; el registro de agentes usa un identificador de operación. |
+| `correlation_id` | string | Obligatorio en todos los eventos del flujo, incluidos registro y discovery. |
+| `invocation_id` | string opcional | Presente solo para eventos que pertenecen a una invocación existente. |
+| `operation_id` | string opcional | Presente para operaciones independientes, como el registro de un agente. |
 | `event_type` | enum | Ver contratos internos. |
 | `recorded_at` | timestamp ISO 8601 | Asignado al añadir el evento. |
 | `data` | object | Solo datos mínimos necesarios para explicar el evento. |
@@ -167,7 +179,8 @@ Estos contratos son internos, versionados como `aip/0.1` para esta referencia y 
 | `discovery.search(query)` | capacidad, versión AIP | candidatos compatibles | `invalid_query` |
 | `invocation.invoke(request)` | `TaskInvocation` | `StructuredResult` | `agent_not_found`, `agent_unavailable`, `invalid_request`, `invocation_failed` |
 | `evidence.append(event)` | `EvidenceEvent` sin `event_id` ni fecha | evento persistido | `invalid_evidence`, `evidence_write_failed` |
-| `evidence.listByTask(task_id)` | `task_id` | eventos ordenados por registro | `invalid_task_id` |
+| `evidence.listByCorrelation(correlation_id)` | `correlation_id` | eventos ordenados por registro | `invalid_correlation_id` |
+| `kernel.execute(flow)` | objetivo, capacidad y `correlation_id` | `ExecutionResponse` | errores de registro, discovery, invocation o evidence |
 
 El kernel solo utiliza estos contratos. La implementación de almacenamiento y los agentes de referencia son adaptadores sustituibles.
 
@@ -191,16 +204,39 @@ Recibir respuesta
 Guardar evidencia
 ```
 
+```mermaid
+sequenceDiagram
+  participant U as Usuario
+  participant K as kernel
+  participant R as registry
+  participant D as discovery
+  participant I as invocation
+  participant E as evidence
+
+  U->>K: goal, requested_capability, correlation_id
+  K->>R: register(Agent A), register(Agent B)
+  K->>E: append(registros, correlation_id, operation_id)
+  K->>D: search(capacidad, aip/0.1)
+  K->>E: append(discovery y selección, correlation_id)
+  K->>I: invoke(TaskInvocation)
+  I-->>K: StructuredResult
+  K->>E: append(resultado, correlation_id, invocation_id)
+  E-->>K: evidence_references
+  K-->>U: ExecutionResponse
+```
+
 Secuencia observable:
 
 1. El kernel recibe `goal` y `requested_capability` válidos.
 2. Registra Agent A y Agent B, y emite una evidencia por cada registro.
 3. Discovery consulta el registro con la capacidad y `aip/0.1`.
 4. El kernel selecciona un candidato disponible y registra la decisión.
-5. Invocation recibe la solicitud con los identificadores de correlación.
-6. El agente devuelve un `StructuredResult` o un error estructurado.
-7. Evidence registra invocación, resultado o error.
-8. El kernel devuelve el resultado y sus referencias de evidencia.
+5. Invocation recibe la solicitud con `correlation_id` e `invocation_id`.
+6. El agente devuelve un `StructuredResult` o un error estructurado; no produce referencias de evidencia.
+7. El kernel registra el evento del resultado en Evidence usando `correlation_id` e `invocation_id`.
+8. Evidence devuelve las referencias recién creadas.
+9. El kernel construye `ExecutionResponse` con `result`, `evidence_references`, `correlation_id` e `invocation_id`.
+10. El usuario recibe `ExecutionResponse`.
 
 ## 11. Manejo de errores
 
@@ -230,21 +266,21 @@ Por cada flujo exitoso deben existir, como mínimo, eventos para:
 5. Invocación.
 6. Resultado.
 
-Cada evento conserva correlación, fecha, tipo y el mínimo contexto necesario. No debe contener secretos, prompts internos, credenciales, datos personales ni una puntuación de reputación.
+Cada evento conserva `correlation_id`, fecha, tipo y el mínimo contexto necesario. Los eventos anteriores a la invocación no incluyen un `invocation_id` inventado: usan `operation_id` cuando representan una operación independiente. No debe contener secretos, prompts internos, credenciales, datos personales ni una puntuación de reputación.
 
 ## 13. Casos de prueba
 
 | ID | Escenario | Resultado esperado |
 | --- | --- | --- |
-| T-01 | Registrar Agent A válido. | Registro recuperable y evento de evidencia. |
-| T-02 | Registrar Agent B válido. | Registro recuperable y evento de evidencia. |
+| T-01 | Registrar Agent A válido. | Registro recuperable y evento con `correlation_id` y `operation_id`, sin `invocation_id`. |
+| T-02 | Registrar Agent B válido. | Registro recuperable y evento con `correlation_id` y `operation_id`, sin `invocation_id`. |
 | T-03 | Registrar un identificador duplicado. | Error `duplicate_agent_id`; no reemplaza el agente original. |
 | T-04 | Buscar una capacidad declarada. | Devuelve solo agentes disponibles y compatibles con `aip/0.1`. |
 | T-05 | Buscar una capacidad inexistente. | Resultado vacío y error o evento `capability_unavailable`; no se invoca agente. |
-| T-06 | Invocar agente seleccionado con tarea válida. | Resultado `completed` con los campos estructurados requeridos. |
+| T-06 | Invocar agente seleccionado con tarea válida. | `StructuredResult` `completed` con los campos requeridos y sin `evidence_references`. |
 | T-07 | Intentar invocar un agente no disponible. | Error `agent_unavailable` y evidencia de fallo. |
-| T-08 | Ejecutar el flujo completo. | Los seis eventos mínimos existen y comparten correlación válida. |
-| T-09 | Simular fallo de persistencia de evidencia. | La operación no se reporta como completada y expone `evidence_write_failed`. |
+| T-08 | Ejecutar el flujo completo. | Los seis eventos mínimos comparten `correlation_id`; solo los posteriores a la invocación tienen `invocation_id`; el usuario recibe `ExecutionResponse`. |
+| T-09 | Simular fallo de persistencia de evidencia del resultado. | No se crea `ExecutionResponse` exitoso y se expone `evidence_write_failed`. |
 | T-10 | Verificar límites. | No se realizan llamadas de red, pagos, reputación, memoria avanzada ni dependencias nuevas. |
 
 ## 14. Criterios de aceptación
@@ -252,8 +288,10 @@ Cada evento conserva correlación, fecha, tipo y el mínimo contexto necesario. 
 - Dos agentes pueden registrarse localmente con perfiles válidos y capacidades declaradas.
 - Discovery encuentra un agente compatible por capacidad y versión.
 - El kernel selecciona explícitamente un candidato, sin que invocation elija por su cuenta.
-- Una tarea válida devuelve un resultado estructurado con `status`, `summary`, `limitations` y referencias de evidencia.
+- Una invocación válida devuelve `StructuredResult` con `status`, `summary`, `limitations` y `output_references`, sin referencias de evidencia.
+- El kernel solo devuelve `ExecutionResponse` después de registrar la evidencia del resultado; contiene `result`, `evidence_references`, `correlation_id` e `invocation_id`.
 - Cada flujo exitoso conserva los seis eventos mínimos de evidencia.
+- Todo evento conserva `correlation_id`; los eventos previos a la invocación no contienen `invocation_id` falso y pueden usar `operation_id`.
 - Los errores definidos son estructurados, no se ocultan y no producen estados exitosos falsos.
 - Los módulos se sustituyen mediante contratos internos sin cambiar la coordinación del kernel.
 - La aplicación sigue siendo una sola aplicación modular y no añade dependencias.
@@ -265,6 +303,7 @@ Cada evento conserva correlación, fecha, tipo y el mínimo contexto necesario. 
 | --- | --- |
 | Confundir esta referencia con el estándar AIP. | Etiquetar contratos como internos y conservar RFCs sin cambios. |
 | Acoplar kernel a JSON o a agentes estáticos. | Dependencias por contrato; almacenamiento y agentes como adaptadores. |
+| Crear una dependencia circular entre resultado y evidencia. | `StructuredResult` no incluye evidencia; el kernel compone `ExecutionResponse` después de persistir el evento. |
 | Convertir evidencia local en una promesa de integridad criptográfica. | Declarar el límite append-only local; no afirmar firma, inmutabilidad distribuida ni no repudio. |
 | Ampliar el sprint hacia autenticación, pagos o red. | Mantener explícitamente los no objetivos y rechazar dependencias nuevas. |
 | Registro de datos excesivos. | Guardar solo correlación y metadatos mínimos; no almacenar secretos. |
