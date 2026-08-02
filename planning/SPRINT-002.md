@@ -266,7 +266,7 @@ La declaración deberá incluir:
 4. versión y origen verificable de la suite ejecutada;
 5. fecha de ejecución y resumen de resultados;
 6. perfil de transporte, almacenamiento o seguridad que use, marcado expresamente como opcional y no parte de Core;
-7. limitaciones conocidas y cualquier requisito no aplicable.
+7. limitaciones conocidas y perfiles opcionales no soportados; ningún requisito MUST de AIP Core puede declararse no aplicable.
 
 La primera fase será **autodeclarada y reproducible**: no existe aún una autoridad central de certificación. La suite, sus hashes/versiones y el informe deben permitir que otra parte repita la verificación. Una marca, directorio o programa formal de certificación requerirá una decisión de gobernanza separada.
 
@@ -367,3 +367,4 @@ El Sprint 002 se considerará terminado cuando:
 3. **Contrato del runner:** se debe acordar cómo un adaptador expone mensajes y estado al ejecutor sin imponer HTTP. Recomendación: interfaz local mínima y perfiles de transporte separados.
 4. **Gobernanza de vectores:** debe definirse quién aprueba adiciones o correcciones de vectores. Recomendación: seguir el proceso RFC y no permitir cambios silenciosos en una suite ya versionada.
 5. **Certificación futura:** una autoridad, sello o directorio de implementaciones requiere un documento de gobernanza independiente. Recomendación: mantener inicialmente autodeclaración reproducible.
+6. **Campos de extensión:** RFC 0009 permite campos opcionales definidos por extensiones compatibles y que los receptores ignoren campos opcionales desconocidos sin alterar semántica Core, pero no define todavía su namespace ni la política estructural de aceptación. Antes de publicar JSON Schema se debe resolver mediante RFC o decisión arquitectónica si esos campos usarán un namespace explícito, una envoltura de extensiones u otra convención compatible.
