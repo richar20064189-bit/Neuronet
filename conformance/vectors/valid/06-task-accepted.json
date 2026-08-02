@@ -1,0 +1,1 @@
+{"id":"V-06 task.accepted","kind":"message","expected":{"valid":true},"message":{"aip_version":"aip/0.1","message_id":"m-06","correlation_id":"c-06","message_type":"task.accepted","sent_at":"2026-08-02T00:00:00.000Z","sender":"agent:b","recipient":"agent:a","task_id":"t-06","payload":{"status":"accepted"}}}

@@ -1,0 +1,8 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aip.neuronet.org/schemas/aip/0.1/messages/task.request.schema.json",
+  "allOf": [
+    { "$ref": "https://aip.neuronet.org/schemas/aip/0.1/envelope.schema.json" },
+    { "type": "object", "properties": { "message_type": { "const": "task.request" }, "payload": { "type": "object", "required": ["goal", "requested_capability"], "properties": { "goal": { "type": "string", "minLength": 1 }, "requested_capability": { "type": "string", "minLength": 1 }, "input_references": { "type": "array" } }, "patternProperties": { "^x-": {} }, "additionalProperties": false } } }
+  ]
+}

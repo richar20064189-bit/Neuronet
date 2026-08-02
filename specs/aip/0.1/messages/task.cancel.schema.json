@@ -1,0 +1,8 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aip.neuronet.org/schemas/aip/0.1/messages/task.cancel.schema.json",
+  "allOf": [
+    { "$ref": "https://aip.neuronet.org/schemas/aip/0.1/envelope.schema.json" },
+    { "type": "object", "required": ["task_id"], "properties": { "message_type": { "const": "task.cancel" }, "payload": { "type": "object", "required": ["reason"], "properties": { "reason": { "type": "string", "minLength": 1 } }, "patternProperties": { "^x-": {} }, "additionalProperties": false } } }
+  ]
+}
