@@ -62,7 +62,7 @@ NeuroNet Console
 └── Settings (reservado)
 ```
 
-La UI consume adaptadores locales de lectura. La composición visual no accede directamente a almacenamiento ni duplica reglas de registry, discovery, invocation, evidence o conformance.
+La UI consume adaptadores locales de lectura. La composición visual no accede directamente a almacenamiento ni duplica reglas de registry, discovery, invocation, evidence o conformance. Todo dato visible MUST declarar una procedencia: `REAL`, `MOCK` o `DERIVED`.
 
 ## 8. Navegación
 
@@ -79,6 +79,7 @@ Topbar: breadcrumb, versión `aip/0.1`, indicador “Local reference”, selecto
 - Cada estado distingue `correcto`, `advertencia`, `error` e `inactivo`.
 - Una tarjeta de límites declara: “Datos locales; no hay red, pagos, reputación ni identidad criptográfica”.
 - Los eventos recientes enlazan a Task Timeline, Evidence Viewer o AIP Inspector.
+- Cada métrica y estado incluye un chip de procedencia `REAL`, `MOCK` o `DERIVED`.
 
 ### 9.2 Agent Explorer
 
@@ -126,7 +127,8 @@ Topbar: breadcrumb, versión `aip/0.1`, indicador “Local reference”, selecto
 - Total de vectores, aprobados, fallidos y resultado general.
 - Versión AIP, versión de AJV, versión de Node.js y fecha de última ejecución.
 - Detalle por categoría: válidos, inválidos, secuencias e idempotencia.
-- Enlace de solo lectura al manifest y a cada vector; un fallo nunca se representa como aprobación parcial Core.
+- Consume exclusivamente el reporte local `conformance/reports/latest.json`; no ejecuta el runner, no modifica el reporte ni recalcula conformidad.
+- Un fallo nunca se representa como aprobación parcial Core.
 - Estado vacío si la suite no se ejecutó y error si el reporte no se puede leer.
 
 ## 10. Componentes obligatorios
@@ -152,6 +154,8 @@ Topbar: breadcrumb, versión `aip/0.1`, indicador “Local reference”, selecto
 ## 11. Estados de interfaz
 
 Los estados de datos son explícitos: `loading`, `empty`, `ready`, `warning`, `error` y `not-run`. No se usa una tarjeta verde si la fuente es mock ni se deriva éxito de la ausencia de eventos.
+
+La procedencia es obligatoria y visualmente distinguible en toda tarjeta, tabla, detalle y JSON: `REAL` usa etiqueta verde/azul sobria y describe su adaptador local; `MOCK` usa etiqueta gris y el texto “Demo data”; `DERIVED` usa etiqueta amarilla y enlaza a sus entradas o fórmula. El color no es el único indicador. Un dato `MOCK` MUST NOT aparecer como resultado real del núcleo ni alimentar una métrica presentada como evidencia.
 
 Los badges mantienen texto además de color: verde “Correcto”, amarillo “Advertencia”, rojo “Error” y gris “Inactivo”. Los mensajes AIP y eventos internos se distinguen por etiqueta y leyenda.
 
@@ -185,12 +189,13 @@ La información crítica (`correlation_id`, estado, error, timestamp) no se ocul
 
 La UI usa view models de solo lectura:
 
-- `ModuleStatus`: módulo, estado, mensaje seguro, fuente y fecha.
-- `AgentView`: perfil `AgentRecord` y capacidades compatibles.
-- `TaskView`: `correlation_id`, `task_id`, `invocation_id`, estado, duración, resultado y error seguro.
-- `EvidenceView`: `EvidenceEvent`, actor visible, referencias y payload redactado.
-- `AipMessageView`: envelope, extensiones, resultados schema/semántico/secuencia.
-- `ConformanceReportView`: manifest, categorías, resumen y resultados de vector.
+- `DataProvenance`: `kind` (`REAL`, `MOCK` o `DERIVED`), `source`, `generated_at` opcional y explicación segura. Es obligatorio en todos los view models.
+- `ModuleStatus`: módulo, estado, mensaje seguro, fecha y `provenance`.
+- `AgentView`: perfil `AgentRecord`, capacidades compatibles y `provenance`.
+- `TaskView`: `correlation_id`, `task_id`, `invocation_id`, estado, duración, resultado, error seguro y `provenance`.
+- `EvidenceView`: `EvidenceEvent`, actor visible, referencias, payload redactado y `provenance`.
+- `AipMessageView`: envelope, extensiones, resultados schema/semántico/secuencia y `provenance`.
+- `ConformanceReportView`: representación de solo lectura de `conformance/reports/latest.json`, con `aip_version`, `generated_at`, `status`, `total`, `passed`, `failed`, `runtime.node`, `runtime.ajv`, `categories`, `failures` y `provenance: REAL` cuando el reporte fue generado por la suite local.
 
 Los IDs de Sprint 001 como `invocation_id` y `operation_id` permanecen como metadatos locales y no se presentan como sustitutos de `message_id` AIP.
 
@@ -198,12 +203,13 @@ Los IDs de Sprint 001 como `invocation_id` y `operation_id` permanecen como meta
 
 | Fuente | Estado inicial | Etiqueta UI |
 | --- | --- | --- |
-| Registry, discovery, invocación y evidencia de Sprint 001 | Local real de referencia al ejecutar el flujo. | “Local reference data”. |
-| Agentes de referencia | Datos declarados locales. | “Reference agents”. |
-| Resultados de conformance Sprint 002 | Reporte local reproducible al ejecutarse. | “Local conformance report”. |
-| Tendencias, historial previo, actor enriquecido y datos vacíos | Mock solo para explorar estados de UI. | “Demo data / not protocol evidence”. |
+| Registry, discovery, invocación y evidencia de Sprint 001 | Local real de referencia al ejecutar el flujo. | `REAL` — “Local reference data”. |
+| Agentes de referencia | Datos declarados locales. | `REAL` — “Reference agents”. |
+| Resultados de conformance Sprint 002 | `conformance/reports/latest.json`, generado por la suite local. | `REAL` — “Local conformance report”. |
+| Duración, contadores y agrupaciones calculadas desde entradas locales | Datos calculados, con insumos enlazados. | `DERIVED` — “Calculated locally”. |
+| Tendencias, historial previo, actor enriquecido y datos vacíos | Mock solo para explorar estados de UI. | `MOCK` — “Demo data / not protocol evidence”. |
 
-La UI debe mostrar la fuente junto a cada métrica y no mezclar mock con evidencia sin etiqueta.
+La UI debe mostrar la procedencia y fuente junto a cada métrica y no mezclar mock con evidencia sin etiqueta.
 
 ## 17. Integración con Sprint 001
 
@@ -211,7 +217,7 @@ El futuro adaptador de Console leerá los contratos internos del flujo: `AgentRe
 
 ## 18. Integración con Sprint 002
 
-La UI solo lee manifest, schemas, vectores y reporte del runner. AIP Inspector no reimplementa AJV ni reglas de secuencia: solicita el resultado del adaptador de conformance. Conformance Status diferencia “suite aprobada” de “implementación externa certificada”; esta última sigue siendo autodeclarada y reproducible según Sprint 002.
+La UI consume exclusivamente el contrato local de lectura `conformance/reports/latest.json`. El archivo contiene como mínimo `aip_version`, `generated_at`, `status`, `total`, `passed`, `failed`, `runtime.node`, `runtime.ajv`, `categories` y `failures`. La suite de Sprint 002 genera el reporte; la Console solo lo lee y presenta. AIP Inspector no reimplementa AJV ni reglas de secuencia, y Conformance Status no ejecuta, modifica ni recalcula conformidad. “Suite aprobada” sigue siendo diferente de “implementación externa certificada”.
 
 ## 19. Recomendación tecnológica
 
@@ -238,6 +244,7 @@ reference/web-console/app.js
 reference/web-console/src/**
 reference/web-console/server.mjs        # solo adaptadores locales de lectura
 tests/sprint-003/**
+conformance/reports/latest.json         # entrada generada por Sprint 002; solo lectura para Console
 ```
 
 No modificará `reference/kernel/**`, `reference/registry/**`, `reference/discovery/**`, `reference/invocation/**`, `reference/evidence/**`, RFCs ni Sprint 001/002. Si se requiere una interfaz nueva desde esos módulos, se detiene y se solicita una decisión arquitectónica.
@@ -252,9 +259,12 @@ No modificará `reference/kernel/**`, `reference/registry/**`, `reference/discov
 6. Evidence Viewer conserva orden y redacción de campos sensibles.
 7. AIP Inspector distingue fallo schema, semántico y de secuencia.
 8. Conformance muestra total, categorías, versiones y última ejecución desde reporte local.
-9. Empty, loading y error states son accesibles y no se confunden con éxito.
-10. Navegación funciona por teclado y sidebar colapsa en móvil.
-11. No se realizan llamadas de red ni se agregan dependencias.
+9. Todo dato visible muestra `REAL`, `MOCK` o `DERIVED`; un mock nunca se presenta como resultado del núcleo.
+10. Conformance lee `conformance/reports/latest.json` y muestra sus campos mínimos sin ejecutar runner ni recalcular resultados.
+11. Un reporte faltante, inválido o desactualizado produce estado de error/advertencia seguro, no éxito.
+12. Empty, loading y error states son accesibles y no se confunden con éxito.
+13. Navegación funciona por teclado y sidebar colapsa en móvil.
+14. No se realizan llamadas de red ni se agregan dependencias.
 
 ## 22. Criterios de aceptación
 
@@ -263,13 +273,16 @@ No modificará `reference/kernel/**`, `reference/registry/**`, `reference/discov
 - Los IDs y diferencias entre eventos locales/mensajes AIP son inequívocos.
 - El diseño conserva `task_id` opcional/no aplicable según RFC 0009 y no inventa IDs.
 - AIP Inspector y Conformance Status no afirman certificación inexistente.
+- Todo dato mostrado declara procedencia `REAL`, `MOCK` o `DERIVED`, con texto y color distinguibles.
+- Ningún dato `MOCK` se presenta como resultado real de Sprint 001 ni como evidencia.
+- Conformance Status solo consume `conformance/reports/latest.json` y presenta todos sus campos mínimos sin recalcular ni modificarlo.
 - El diseño es desktop-first, accesible y responsive.
 - La recomendación tecnológica está justificada por complejidad, dependencias, mantenimiento e integración.
 - No se incluye ningún elemento fuera de alcance.
 
 ## 23. Definition of Done
 
-Sprint 003 estará listo para revisión cuando este documento sea el único cambio funcional, cubra las secciones obligatorias, pase `git diff --check`, esté en rama separada con PR draft y reciba revisión arquitectónica antes de cualquier implementación de UI.
+Sprint 003 estará listo para revisión cuando este documento sea el único cambio funcional, defina procedencia obligatoria y el contrato de reporte de conformance de solo lectura, cubra las secciones obligatorias, pase `git diff --check`, esté en rama separada con PR draft y reciba revisión arquitectónica antes de cualquier implementación de UI.
 
 ## 24. Riesgos
 
@@ -277,13 +290,15 @@ Sprint 003 estará listo para revisión cuando este documento sea el único camb
 | --- | --- |
 | Presentar mock como evidencia. | Etiqueta de fuente obligatoria y leyenda persistente. |
 | UI reimplementa reglas de protocolo. | Adaptadores de lectura; validación vive en conformance. |
+| La UI recalcula o altera conformidad. | Lee exclusivamente `conformance/reports/latest.json`; el runner es el único productor. |
+| Reporte de conformance faltante, inválido o desactualizado. | Estado explícito `not-run`, advertencia o error; nunca éxito inferido. |
 | Exposición de datos sensibles en JSON. | Payload seguro/redactado; nunca stack traces o secretos. |
 | Confundir referencia local con estándar. | Badges “Local reference” y límites explícitos. |
 | Sobrediseñar antes de validar uso. | JavaScript modular y alcance sin framework nuevo. |
 
 ## 25. Decisiones pendientes
 
-1. Formato concreto del reporte persistible de conformance para consumo de UI.
-2. Política de redacción y clasificación de datos antes de visualizar evidencia de terceros.
-3. Semántica visual final de actor cuando exista identidad autenticada en una extensión futura.
-4. Momento y criterios medibles para migrar a React + TypeScript + Vite.
+1. Política de redacción y clasificación de datos antes de visualizar evidencia de terceros.
+2. Semántica visual final de actor cuando exista identidad autenticada en una extensión futura.
+3. Momento y criterios medibles para migrar a React + TypeScript + Vite.
+4. Política de retención, historial y versionado de reportes de conformance más allá de `latest.json`.
