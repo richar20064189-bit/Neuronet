@@ -1,0 +1,1 @@
+{"type":"object","properties":{"message_type":{"const":"task.request"},"payload":{"type":"object","required":["goal","requested_capability"],"properties":{"goal":{"type":"string","minLength":1},"requested_capability":{"type":"string","minLength":1},"input_references":{"type":"array"}},"additionalProperties":false}},"required":["message_type","payload"]}

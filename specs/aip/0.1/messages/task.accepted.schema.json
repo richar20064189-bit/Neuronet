@@ -1,0 +1,1 @@
+{"type":"object","required":["task_id"],"properties":{"message_type":{"const":"task.accepted"},"payload":{"type":"object","properties":{"status":{"const":"accepted"}},"required":["status"],"additionalProperties":false}}}

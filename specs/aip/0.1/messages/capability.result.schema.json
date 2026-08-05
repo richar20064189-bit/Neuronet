@@ -1,0 +1,1 @@
+{"type":"object","properties":{"message_type":{"const":"capability.result"},"payload":{"type":"object","required":["capability","aip_version","candidates"],"properties":{"capability":{"type":"string","minLength":1},"aip_version":{"const":"aip/0.1"},"candidates":{"type":"array"}},"additionalProperties":false}},"required":["message_type","payload"]}
