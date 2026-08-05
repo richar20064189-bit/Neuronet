@@ -1,0 +1,12 @@
+{
+  "name": "neuronet-aip-core-reference",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": { "node": ">=18.20.8" },
+  "scripts": {
+    "test": "node --test tests/sprint-001/core-flow.test.mjs tests/aip-core/aip-core.test.mjs conformance/runner/conformance-runner.test.mjs",
+    "conformance": "node conformance/runner/run-conformance.mjs"
+  },
+  "dependencies": { "ajv": "8.17.1" }
+}

@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aip.neuronet.org/schemas/aip/0.1/envelope.schema.json",
+  "type": "object",
+  "required": ["aip_version", "message_id", "correlation_id", "message_type", "sent_at", "sender", "recipient", "payload"],
+  "properties": {
+    "aip_version": { "const": "aip/0.1" }, "message_id": { "type": "string", "minLength": 1 }, "correlation_id": { "type": "string", "minLength": 1 }, "message_type": { "type": "string" }, "sent_at": { "type": "string" }, "sender": { "type": "string", "minLength": 1 }, "recipient": { "type": "string", "minLength": 1 }, "task_id": { "type": "string", "minLength": 1 }, "payload": { "type": "object" }
+  }, "patternProperties": { "^x-": {} }, "additionalProperties": false
+}

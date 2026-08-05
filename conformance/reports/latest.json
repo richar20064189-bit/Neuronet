@@ -1,0 +1,57 @@
+{
+  "aip_version": "aip/0.1",
+  "generated_at": "2026-08-05T06:41:21.529Z",
+  "status": "passed",
+  "total": 6,
+  "passed": 6,
+  "failed": 0,
+  "runtime": {
+    "node": "v18.20.8",
+    "ajv": "8.17.1"
+  },
+  "categories": {
+    "envelope": 4,
+    "lifecycle": 1,
+    "discovery": 1
+  },
+  "failures": [],
+  "requirements": [
+    {
+      "id": "V-01 capability.query",
+      "passed": true,
+      "expected": "capability.result",
+      "actual": "capability.result"
+    },
+    {
+      "id": "V-04 request without id",
+      "passed": true,
+      "expected": "task.accepted",
+      "actual": "task.accepted"
+    },
+    {
+      "id": "V-11 incompatible version",
+      "passed": true,
+      "expected": "protocol.error",
+      "actual": "protocol.error"
+    },
+    {
+      "id": "V-12 invalid envelope",
+      "passed": true,
+      "expected": "protocol.error",
+      "actual": "protocol.error"
+    },
+    {
+      "id": "V-13 task_id forbidden",
+      "passed": true,
+      "expected": "protocol.error",
+      "actual": "protocol.error"
+    },
+    {
+      "id": "V-14 task.error needs id",
+      "passed": true,
+      "expected": "protocol.error",
+      "actual": "protocol.error"
+    }
+  ],
+  "implementation_commit": "deb18343847ed9160686a37b82612d1428bdaa2a"
+}
