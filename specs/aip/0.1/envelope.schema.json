@@ -4,6 +4,6 @@
   "type": "object",
   "required": ["aip_version", "message_id", "correlation_id", "message_type", "sent_at", "sender", "recipient", "payload"],
   "properties": {
-    "aip_version": { "const": "aip/0.1" }, "message_id": { "type": "string", "minLength": 1 }, "correlation_id": { "type": "string", "minLength": 1 }, "message_type": { "type": "string" }, "sent_at": { "type": "string" }, "sender": { "type": "string", "minLength": 1 }, "recipient": { "type": "string", "minLength": 1 }, "task_id": { "type": "string", "minLength": 1 }, "payload": { "type": "object" }
+    "aip_version": { "const": "aip/0.1" }, "message_id": { "type": "string", "minLength": 1 }, "correlation_id": { "type": "string", "minLength": 1 }, "message_type": { "type": "string", "enum": ["capability.query", "capability.result", "task.request", "task.accepted", "task.result", "task.error", "task.cancel", "protocol.error"] }, "sent_at": { "type": "string", "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]+)?Z$" }, "sender": { "type": "string", "minLength": 1 }, "recipient": { "type": "string", "minLength": 1 }, "task_id": { "type": "string", "minLength": 1 }, "payload": { "type": "object" }
   }, "patternProperties": { "^x-": {} }, "additionalProperties": false
 }

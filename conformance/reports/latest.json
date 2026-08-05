@@ -1,6 +1,6 @@
 {
   "aip_version": "aip/0.1",
-  "generated_at": "2026-08-05T07:02:50.756Z",
+  "generated_at": "2026-08-05T13:32:57.330Z",
   "status": "passed",
   "total": 25,
   "passed": 25,
@@ -10,270 +10,251 @@
     "ajv": "8.17.1"
   },
   "categories": {
-    "envelope": 10,
-    "lifecycle": 8,
-    "idempotency": 4,
-    "errors": 3
+    "structure": 16,
+    "behavior": 9
   },
   "failures": [],
   "requirements": [
     {
-      "id": "V-01 capability.query",
-      "passed": true,
-      "expected": "capability.result",
-      "actual": "capability.result",
       "vector_id": "V-01",
-      "executed": true
+      "executed": true,
+      "passed": true,
+      "duration_ms": 1.282,
+      "assertions": [
+        "capability.result emitted"
+      ]
     },
     {
-      "id": "V-04 request without id",
-      "passed": true,
-      "expected": "task.accepted",
-      "actual": "task.accepted",
       "vector_id": "V-02",
-      "executed": true
+      "executed": true,
+      "passed": true,
+      "duration_ms": 0.568,
+      "assertions": [
+        "empty capability.result schema accepted",
+        "adapter processed result"
+      ]
     },
     {
-      "id": "V-11 incompatible version",
-      "passed": true,
-      "expected": "protocol.error",
-      "actual": "protocol.error",
       "vector_id": "V-03",
-      "executed": true
+      "executed": true,
+      "passed": true,
+      "duration_ms": 0.142,
+      "assertions": [
+        "candidate schema accepted",
+        "adapter processed candidate"
+      ]
     },
     {
-      "id": "V-12 invalid envelope",
-      "passed": true,
-      "expected": "protocol.error",
-      "actual": "protocol.error",
       "vector_id": "V-04",
-      "executed": true
+      "executed": true,
+      "passed": true,
+      "duration_ms": 0.337,
+      "assertions": [
+        "request accepted",
+        "task_id created and preserved"
+      ]
     },
     {
-      "id": "V-13 task_id forbidden",
-      "passed": true,
-      "expected": "protocol.error",
-      "actual": "protocol.error",
       "vector_id": "V-05",
-      "executed": true
+      "executed": true,
+      "passed": true,
+      "duration_ms": 0.236,
+      "assertions": [
+        "provided task_id preserved"
+      ]
     },
     {
-      "id": "V-14 task.error needs id",
-      "passed": true,
-      "expected": "protocol.error",
-      "actual": "protocol.error",
       "vector_id": "V-06",
-      "executed": true
+      "executed": true,
+      "passed": true,
+      "duration_ms": 0.338,
+      "assertions": [
+        "task.accepted valid",
+        "adapter rejects out-of-order accepted"
+      ]
     },
     {
-      "id": "V-07",
-      "passed": true,
-      "expected": "structured adapter response",
-      "actual": "capability.result",
-      "assertions": [
-        "adapter.handle executed"
-      ],
       "vector_id": "V-07",
-      "executed": true
+      "executed": true,
+      "passed": true,
+      "duration_ms": 0.354,
+      "assertions": [
+        "task.result valid",
+        "out-of-order result rejected"
+      ]
     },
     {
-      "id": "V-08",
-      "passed": true,
-      "expected": "structured adapter response",
-      "actual": "task.accepted",
-      "assertions": [
-        "adapter.handle executed"
-      ],
       "vector_id": "V-08",
-      "executed": true
+      "executed": true,
+      "passed": true,
+      "duration_ms": 0.275,
+      "assertions": [
+        "task.error valid",
+        "out-of-order error rejected"
+      ]
     },
     {
-      "id": "V-09",
-      "passed": true,
-      "expected": "structured adapter response",
-      "actual": "task.error",
-      "assertions": [
-        "adapter.handle executed"
-      ],
       "vector_id": "V-09",
-      "executed": true
+      "executed": true,
+      "passed": true,
+      "duration_ms": 0.321,
+      "assertions": [
+        "protocol.error valid",
+        "protocol.error processed"
+      ]
     },
     {
-      "id": "V-10",
-      "passed": true,
-      "expected": "structured adapter response",
-      "actual": "capability.result",
-      "assertions": [
-        "adapter.handle executed"
-      ],
       "vector_id": "V-10",
-      "executed": true
+      "executed": true,
+      "passed": true,
+      "duration_ms": 0.252,
+      "assertions": [
+        "accepted task cancelled",
+        "task_id preserved"
+      ]
     },
     {
-      "id": "V-11",
-      "passed": true,
-      "expected": "structured adapter response",
-      "actual": "task.accepted",
-      "assertions": [
-        "adapter.handle executed"
-      ],
       "vector_id": "V-11",
-      "executed": true
+      "executed": true,
+      "passed": true,
+      "duration_ms": 0.081,
+      "assertions": [
+        "unsupported version rejected"
+      ]
     },
     {
-      "id": "V-12",
-      "passed": true,
-      "expected": "structured adapter response",
-      "actual": "task.error",
-      "assertions": [
-        "adapter.handle executed"
-      ],
       "vector_id": "V-12",
-      "executed": true
+      "executed": true,
+      "passed": true,
+      "duration_ms": 0.029,
+      "assertions": [
+        "invalid envelope rejected"
+      ]
     },
     {
-      "id": "V-13",
-      "passed": true,
-      "expected": "structured adapter response",
-      "actual": "capability.result",
-      "assertions": [
-        "adapter.handle executed"
-      ],
       "vector_id": "V-13",
-      "executed": true
+      "executed": true,
+      "passed": true,
+      "duration_ms": 0.038,
+      "assertions": [
+        "invalid payload rejected"
+      ]
     },
     {
-      "id": "V-14",
-      "passed": true,
-      "expected": "structured adapter response",
-      "actual": "task.accepted",
-      "assertions": [
-        "adapter.handle executed"
-      ],
       "vector_id": "V-14",
-      "executed": true
+      "executed": true,
+      "passed": true,
+      "duration_ms": 0.042,
+      "assertions": [
+        "missing required field rejected"
+      ]
     },
     {
-      "id": "V-15",
-      "passed": true,
-      "expected": "structured adapter response",
-      "actual": "task.error",
-      "assertions": [
-        "adapter.handle executed"
-      ],
       "vector_id": "V-15",
-      "executed": true
+      "executed": true,
+      "passed": true,
+      "duration_ms": 0.032,
+      "assertions": [
+        "unknown field rejected"
+      ]
     },
     {
-      "id": "V-16",
-      "passed": true,
-      "expected": "structured adapter response",
-      "actual": "capability.result",
-      "assertions": [
-        "adapter.handle executed"
-      ],
       "vector_id": "V-16",
-      "executed": true
+      "executed": true,
+      "passed": true,
+      "duration_ms": 0.273,
+      "assertions": [
+        "x- extensions accepted",
+        "extended message processed"
+      ]
     },
     {
-      "id": "V-17",
-      "passed": true,
-      "expected": "structured adapter response",
-      "actual": "task.accepted",
-      "assertions": [
-        "adapter.handle executed"
-      ],
       "vector_id": "V-17",
-      "executed": true
+      "executed": true,
+      "passed": true,
+      "duration_ms": 0.095,
+      "assertions": [
+        "correlation_id preserved"
+      ]
     },
     {
-      "id": "V-18",
-      "passed": true,
-      "expected": "structured adapter response",
-      "actual": "task.error",
-      "assertions": [
-        "adapter.handle executed"
-      ],
       "vector_id": "V-18",
-      "executed": true
+      "executed": true,
+      "passed": true,
+      "duration_ms": 0.119,
+      "assertions": [
+        "cached response returned",
+        "invocation not repeated",
+        "evidence not duplicated"
+      ]
     },
     {
-      "id": "V-19",
-      "passed": true,
-      "expected": "structured adapter response",
-      "actual": "capability.result",
-      "assertions": [
-        "adapter.handle executed"
-      ],
       "vector_id": "V-19",
-      "executed": true
+      "executed": true,
+      "passed": true,
+      "duration_ms": 0.096,
+      "assertions": [
+        "conflict returned",
+        "conflict has no effects",
+        "state unchanged"
+      ]
     },
     {
-      "id": "V-20",
-      "passed": true,
-      "expected": "structured adapter response",
-      "actual": "task.accepted",
-      "assertions": [
-        "adapter.handle executed"
-      ],
       "vector_id": "V-20",
-      "executed": true
+      "executed": true,
+      "passed": true,
+      "duration_ms": 0.106,
+      "assertions": [
+        "invalid transition rejected"
+      ]
     },
     {
-      "id": "V-21",
-      "passed": true,
-      "expected": "structured adapter response",
-      "actual": "task.error",
-      "assertions": [
-        "adapter.handle executed"
-      ],
       "vector_id": "V-21",
-      "executed": true
+      "executed": true,
+      "passed": true,
+      "duration_ms": 0.146,
+      "assertions": [
+        "result after cancellation rejected",
+        "no result evidence"
+      ]
     },
     {
-      "id": "V-22",
-      "passed": true,
-      "expected": "structured adapter response",
-      "actual": "capability.result",
-      "assertions": [
-        "adapter.handle executed"
-      ],
       "vector_id": "V-22",
-      "executed": true
+      "executed": true,
+      "passed": true,
+      "duration_ms": 0.088,
+      "assertions": [
+        "request accepted result sequence"
+      ]
     },
     {
-      "id": "V-23",
-      "passed": true,
-      "expected": "structured adapter response",
-      "actual": "task.accepted",
-      "assertions": [
-        "adapter.handle executed"
-      ],
       "vector_id": "V-23",
-      "executed": true
+      "executed": true,
+      "passed": true,
+      "duration_ms": 0.208,
+      "assertions": [
+        "request accepted error sequence"
+      ]
     },
     {
-      "id": "V-24",
-      "passed": true,
-      "expected": "structured adapter response",
-      "actual": "task.error",
-      "assertions": [
-        "adapter.handle executed"
-      ],
       "vector_id": "V-24",
-      "executed": true
+      "executed": true,
+      "passed": true,
+      "duration_ms": 0.039,
+      "assertions": [
+        "unknown cancellation rejected"
+      ]
     },
     {
-      "id": "V-25",
-      "passed": true,
-      "expected": "structured adapter response",
-      "actual": "capability.result",
-      "assertions": [
-        "adapter.handle executed"
-      ],
       "vector_id": "V-25",
-      "executed": true
+      "executed": true,
+      "passed": true,
+      "duration_ms": 0.079,
+      "assertions": [
+        "duplicate creates one evidence event",
+        "duplicate invokes once"
+      ]
     }
   ],
-  "implementation_commit": "ea0dcce67c76a9c0c45c0fb21108cd03a252bf0d"
+  "implementation_commit": "397a61e16952f1022d6d05c72e5fd6b0085888b6"
 }
