@@ -7,6 +7,7 @@ import { referenceAgents } from "../kernel/reference-agents.mjs";
 import { validateEnvelope, validatePayload } from "./envelope-validator.mjs";
 import { MessageDedupStore } from "./message-dedup-store.mjs";
 import { TaskStateStore } from "./task-state-store.mjs";
+import { sanitize } from "./sanitize.mjs";
 
 export class AipCoreAdapter {
   constructor({ agents = referenceAgents, idFactory = randomUUID, clock = () => new Date().toISOString(), registry = new InMemoryAgentRegistry(), evidence = new AppendOnlyEvidenceLog(), dedup = new MessageDedupStore(), states = new TaskStateStore() } = {}) { Object.assign(this, { agents, idFactory, clock, registry, evidence, dedup, states }); this.discovery = new CapabilityDiscovery(registry); this.invocation = new LocalAgentInvoker(registry); this.ready = Promise.all(agents.map((agent) => registry.register(agent))); }
@@ -35,6 +36,6 @@ export class AipCoreAdapter {
   }
   async cancel(message) { const task = this.states.get(message.task_id); if (!task || task.correlationId !== message.correlation_id) return this.taskError(message, "invalid_task_state", "Unknown task"); if (!this.states.transition(message.task_id, message.correlation_id, ["requested", "accepted"], "cancelled")) return this.taskError(message, "invalid_task_state", "Task cannot be cancelled in its current state"); return this.reply(message, "task.cancel", { reason: message.payload.reason }, message.task_id); }
   reply(request, type, payload, taskId) { return { aip_version: "aip/0.1", message_id: this.idFactory(), correlation_id: request.correlation_id, message_type: type, sent_at: this.clock(), sender: request.recipient, recipient: request.sender, ...(taskId ? { task_id: taskId } : {}), payload }; }
-  protocolError(request, code, summary) { return this.reply({ correlation_id: request?.correlation_id || "unavailable", recipient: request?.sender || "agent:unknown", sender: request?.recipient || "agent:reference" }, "protocol.error", { code, summary, recoverable: false, ...(request?.message_id ? { related_message_id: request.message_id } : {}) }); }
-  taskError(request, code, summary) { return this.reply(request, "task.error", { code, summary, recoverable: false }, request.task_id); }
+  protocolError(request, code, summary) { return this.reply({ correlation_id: request?.correlation_id || "unavailable", recipient: request?.sender || "agent:unknown", sender: request?.recipient || "agent:reference" }, "protocol.error", sanitize({ code, summary, recoverable: false, ...(request?.message_id ? { related_message_id: request.message_id } : {}) })); }
+  taskError(request, code, summary) { return this.reply(request, "task.error", sanitize({ code, summary, recoverable: false }), request.task_id); }
 }
