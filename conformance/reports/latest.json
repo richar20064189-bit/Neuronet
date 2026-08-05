@@ -1,6 +1,6 @@
 {
   "aip_version": "aip/0.1",
-  "generated_at": "2026-08-05T13:32:57.330Z",
+  "generated_at": "2026-08-05T13:33:41.138Z",
   "status": "passed",
   "total": 25,
   "passed": 25,
@@ -19,7 +19,7 @@
       "vector_id": "V-01",
       "executed": true,
       "passed": true,
-      "duration_ms": 1.282,
+      "duration_ms": 1.673,
       "assertions": [
         "capability.result emitted"
       ]
@@ -28,7 +28,7 @@
       "vector_id": "V-02",
       "executed": true,
       "passed": true,
-      "duration_ms": 0.568,
+      "duration_ms": 0.56,
       "assertions": [
         "empty capability.result schema accepted",
         "adapter processed result"
@@ -48,7 +48,7 @@
       "vector_id": "V-04",
       "executed": true,
       "passed": true,
-      "duration_ms": 0.337,
+      "duration_ms": 0.339,
       "assertions": [
         "request accepted",
         "task_id created and preserved"
@@ -58,7 +58,7 @@
       "vector_id": "V-05",
       "executed": true,
       "passed": true,
-      "duration_ms": 0.236,
+      "duration_ms": 0.241,
       "assertions": [
         "provided task_id preserved"
       ]
@@ -67,7 +67,7 @@
       "vector_id": "V-06",
       "executed": true,
       "passed": true,
-      "duration_ms": 0.338,
+      "duration_ms": 0.254,
       "assertions": [
         "task.accepted valid",
         "adapter rejects out-of-order accepted"
@@ -77,7 +77,7 @@
       "vector_id": "V-07",
       "executed": true,
       "passed": true,
-      "duration_ms": 0.354,
+      "duration_ms": 0.298,
       "assertions": [
         "task.result valid",
         "out-of-order result rejected"
@@ -87,7 +87,7 @@
       "vector_id": "V-08",
       "executed": true,
       "passed": true,
-      "duration_ms": 0.275,
+      "duration_ms": 0.25,
       "assertions": [
         "task.error valid",
         "out-of-order error rejected"
@@ -97,7 +97,7 @@
       "vector_id": "V-09",
       "executed": true,
       "passed": true,
-      "duration_ms": 0.321,
+      "duration_ms": 0.363,
       "assertions": [
         "protocol.error valid",
         "protocol.error processed"
@@ -107,7 +107,7 @@
       "vector_id": "V-10",
       "executed": true,
       "passed": true,
-      "duration_ms": 0.252,
+      "duration_ms": 0.263,
       "assertions": [
         "accepted task cancelled",
         "task_id preserved"
@@ -117,7 +117,7 @@
       "vector_id": "V-11",
       "executed": true,
       "passed": true,
-      "duration_ms": 0.081,
+      "duration_ms": 0.085,
       "assertions": [
         "unsupported version rejected"
       ]
@@ -126,7 +126,7 @@
       "vector_id": "V-12",
       "executed": true,
       "passed": true,
-      "duration_ms": 0.029,
+      "duration_ms": 0.03,
       "assertions": [
         "invalid envelope rejected"
       ]
@@ -162,7 +162,7 @@
       "vector_id": "V-16",
       "executed": true,
       "passed": true,
-      "duration_ms": 0.273,
+      "duration_ms": 0.296,
       "assertions": [
         "x- extensions accepted",
         "extended message processed"
@@ -172,7 +172,7 @@
       "vector_id": "V-17",
       "executed": true,
       "passed": true,
-      "duration_ms": 0.095,
+      "duration_ms": 0.096,
       "assertions": [
         "correlation_id preserved"
       ]
@@ -181,7 +181,7 @@
       "vector_id": "V-18",
       "executed": true,
       "passed": true,
-      "duration_ms": 0.119,
+      "duration_ms": 0.117,
       "assertions": [
         "cached response returned",
         "invocation not repeated",
@@ -192,7 +192,7 @@
       "vector_id": "V-19",
       "executed": true,
       "passed": true,
-      "duration_ms": 0.096,
+      "duration_ms": 0.094,
       "assertions": [
         "conflict returned",
         "conflict has no effects",
@@ -203,7 +203,7 @@
       "vector_id": "V-20",
       "executed": true,
       "passed": true,
-      "duration_ms": 0.106,
+      "duration_ms": 0.11,
       "assertions": [
         "invalid transition rejected"
       ]
@@ -212,7 +212,7 @@
       "vector_id": "V-21",
       "executed": true,
       "passed": true,
-      "duration_ms": 0.146,
+      "duration_ms": 0.206,
       "assertions": [
         "result after cancellation rejected",
         "no result evidence"
@@ -222,7 +222,7 @@
       "vector_id": "V-22",
       "executed": true,
       "passed": true,
-      "duration_ms": 0.088,
+      "duration_ms": 0.1,
       "assertions": [
         "request accepted result sequence"
       ]
@@ -231,7 +231,7 @@
       "vector_id": "V-23",
       "executed": true,
       "passed": true,
-      "duration_ms": 0.208,
+      "duration_ms": 0.21,
       "assertions": [
         "request accepted error sequence"
       ]
@@ -240,7 +240,7 @@
       "vector_id": "V-24",
       "executed": true,
       "passed": true,
-      "duration_ms": 0.039,
+      "duration_ms": 0.041,
       "assertions": [
         "unknown cancellation rejected"
       ]
@@ -249,12 +249,12 @@
       "vector_id": "V-25",
       "executed": true,
       "passed": true,
-      "duration_ms": 0.079,
+      "duration_ms": 0.083,
       "assertions": [
         "duplicate creates one evidence event",
         "duplicate invokes once"
       ]
     }
   ],
-  "implementation_commit": "397a61e16952f1022d6d05c72e5fd6b0085888b6"
+  "implementation_commit": "63949d9a18141b705cfade771a4492f742add638"
 }
