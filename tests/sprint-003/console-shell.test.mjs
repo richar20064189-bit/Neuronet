@@ -49,18 +49,19 @@ test("navigation exposes every Sprint 003 shell route", async () => {
   assert.match(html, /Coming soon/);
 });
 
-test("Overview declares required metrics and MOCK provenance", async () => {
-  const script = await readFile(projectFile("reference/web-console/app.js"), "utf8");
-  for (const value of ["AIP Core v0.1.0", "Registry", "Discovery", "Invocation", "Evidence", "Conformance", "Agents", "Tasks today", "Recent events"]) {
-    assert.match(script, new RegExp(value.replace(".", "\\.")));
+test("Overview preserves required modules and explicit provenance", async () => {
+  const [script, adapter] = await Promise.all([
+    readFile(projectFile("reference/web-console/app.js"), "utf8"),
+    readFile(projectFile("reference/web-console/src/application/local-console-snapshot.mjs"), "utf8"),
+  ]);
+  for (const value of ["Registry", "Discovery", "Invocation", "Evidence", "Conformance", "Agents", "Tasks", "Recent events"]) {
+    assert.match(`${script}\n${adapter}`, new RegExp(value.replace(".", "\\.")));
   }
-  assert.match(script, />3<\/strong>/);
-  assert.match(script, />0<\/strong>/);
-  assert.match(script, /25<span>\/25<\/span>/);
-  assert.match(script, /Every operational value on this shell is marked MOCK/);
+  for (const source of ["REAL", "DERIVED", "MOCK"]) assert.match(script, new RegExp(`"${source}"`));
+  assert.match(script, /Every operational value declares its origin/);
 });
 
-test("browser shell has no external resources or network clients", async () => {
+test("browser shell has no external resources or external network clients", async () => {
   const [html, styles, script, server] = await Promise.all([
     readFile(projectFile("reference/web-console/index.html"), "utf8"),
     readFile(projectFile("reference/web-console/styles.css"), "utf8"),
@@ -69,8 +70,10 @@ test("browser shell has no external resources or network clients", async () => {
   ]);
   assert.doesNotMatch(html, /(?:src|href)=["'](?:https?:)?\/\//i);
   assert.doesNotMatch(styles, /@import|url\(\s*["']?(?:https?:)?\/\//i);
-  assert.doesNotMatch(script, /\b(?:fetch|XMLHttpRequest|WebSocket|EventSource)\s*\(/);
-  assert.doesNotMatch(`${script}\n${server}`, /reference\/(?:aip|kernel)\//);
+  assert.match(script, /fetch\("\/api\/console\/snapshot"/);
+  assert.doesNotMatch(script, /\b(?:XMLHttpRequest|WebSocket|EventSource)\s*\(/);
+  assert.doesNotMatch(script, /fetch\(["']https?:\/\//i);
+  assert.doesNotMatch(`${script}\n${server}`, /from\s+["'][^"']*reference\/(?:aip|kernel)\//);
 });
 
 test("npm start preserves test and conformance workflows without new dependencies", async () => {
@@ -79,6 +82,7 @@ test("npm start preserves test and conformance workflows without new dependencie
   assert.match(manifest.scripts.test, /tests\/sprint-001\/core-flow\.test\.mjs/);
   assert.match(manifest.scripts.test, /tests\/aip-core\/\*\.test\.mjs/);
   assert.match(manifest.scripts.test, /tests\/sprint-003\/\*\.test\.mjs/);
+  assert.match(manifest.scripts.test, /tests\/sprint-004\/\*\.test\.mjs/);
   assert.equal(manifest.scripts.conformance, "node conformance/runner/run-conformance.mjs");
   assert.deepEqual(manifest.dependencies, { ajv: "8.17.1" });
 });
