@@ -16,6 +16,8 @@ const state = {
     history: [],
     metrics: { running: 0, completed_today: 0, failed_today: 0, average_duration_ms: 0, last_execution: null },
   },
+  learning: { status: "idle", session: null },
+  learningAction: false,
   selectedWorkflow: null,
   running: false,
   liveTimeline: [],
@@ -26,6 +28,11 @@ const state = {
     name: "",
     url: "",
     match: "",
+    schedule_time: "08:00",
+  },
+  learningDraft: {
+    name: "",
+    start_url: "",
     schedule_time: "08:00",
   },
   loading: true,
@@ -262,6 +269,7 @@ function renderWorkflows() {
     ? state.lastExecution
     : history.find((execution) => execution.workflow_id === selected);
   const latestOutput = latestExecution?.steps?.findLast((step) => step.output)?.output;
+  const learningSession = state.learning.session;
   const timeline = state.liveTimeline.length
     ? `<ol class="workflow-timeline">${state.liveTimeline.map((event) => `
         <li class="timeline-event timeline-event--${escapeHtml(event.event_type.replaceAll(".", "-"))}">
@@ -288,6 +296,26 @@ function renderWorkflows() {
       source: "reference/automation/data/workflows.json",
       explanation: "Workflow definitions loaded by the local Automation Service.",
     })}
+    <section class="learning-panel" aria-labelledby="learning-title">
+      <div class="learning-panel__intro">
+        <p class="eyebrow">Task Learning Engine</p>
+        <h2 id="learning-title">Teach by demonstration</h2>
+        <p>Open an isolated Chrome window, perform the process once, then let NeuroNet convert the recorded actions into a reviewable workflow.</p>
+        ${provenance({ kind: "REAL", source: "local Playwright recorder", explanation: "Records supported DOM actions in an isolated browser context." })}
+      </div>
+      ${learningSession ? `<div class="learning-session" role="status">
+        <div><span class="recording-pulse" aria-hidden="true"></span><p class="eyebrow">Recording now</p><h3>${escapeHtml(learningSession.name)}</h3><a href="${escapeHtml(learningSession.current_url ?? learningSession.start_url)}" target="_blank" rel="noreferrer">${escapeHtml(learningSession.current_url ?? learningSession.start_url)}</a></div>
+        <strong>${escapeHtml(learningSession.action_count)} actions</strong>
+        <ol>${learningSession.actions.length ? learningSession.actions.map((action, index) => `<li><b>${index + 1}</b><span>${escapeHtml(action.type)}</span><small>${escapeHtml(action.label || action.selector)}</small>${action.requires_confirmation ? `<em>confirmation required</em>` : ""}${action.secret_required ? `<em>secret blocked</em>` : ""}</li>`).join("") : `<li class="learning-session__empty">Use the Chrome window to begin demonstrating the task.</li>`}</ol>
+        <div class="learning-session__actions"><button class="run-button" id="finish-learning" type="button" ${state.learningAction || !learningSession.action_count ? "disabled" : ""}>${state.learningAction ? "Finishing…" : "Finish & Create Draft"}</button><button class="secondary-button" id="cancel-learning" type="button" ${state.learningAction ? "disabled" : ""}>Cancel</button></div>
+      </div>` : `<form id="learning-form" class="learning-form">
+        <label><span>Task name</span><input name="name" required maxlength="100" value="${escapeHtml(state.learningDraft.name)}" placeholder="Collect the daily operations report" /></label>
+        <label class="learning-form__wide"><span>Starting HTTPS page</span><input name="start_url" type="url" required value="${escapeHtml(state.learningDraft.start_url)}" placeholder="https://example.com/dashboard" /></label>
+        <label><span>Run every day at</span><input name="schedule_time" type="time" required value="${escapeHtml(state.learningDraft.schedule_time)}" /></label>
+        <button class="run-button" type="submit" ${state.learningAction ? "disabled" : ""}>${state.learningAction ? "Opening Chrome…" : "Start Teaching"}</button>
+      </form>`}
+      <p class="learning-safety">Passwords are never recorded. CAPTCHA, MFA and destructive or transactional actions remain blocked for human confirmation.</p>
+    </section>
     <section class="teach-panel" aria-labelledby="teach-title">
       <div class="teach-panel__intro">
         <p class="eyebrow">Teach NeuroNet</p>
@@ -311,7 +339,7 @@ function renderWorkflows() {
       </div>
       <div class="workflow-actions">
         ${selectedDefinition?.status === "draft"
-          ? `<button class="run-button" id="test-workflow" type="button" ${state.running ? "disabled" : ""}>${state.running ? "Testing…" : "Test Draft"}</button><button class="secondary-button" id="approve-workflow" type="button" ${state.running || !hasPassedTest ? "disabled" : ""}>Approve & Schedule</button>`
+          ? `<button class="run-button" id="test-workflow" type="button" ${state.running ? "disabled" : ""}>${state.running ? "Testing…" : "Test Draft"}</button><button class="secondary-button" id="approve-workflow" type="button" ${state.running || !hasPassedTest ? "disabled" : ""}>${selectedDefinition.schedule ? "Approve & Schedule" : "Approve Manual Task"}</button>`
           : `<button class="run-button" id="run-workflow" type="button" ${state.running || !workflows.length ? "disabled" : ""}>${state.running ? "Running…" : "Run Workflow"}</button>`}
       </div>
       ${provenance({ kind: "REAL", source: selectedDefinition?.status === "draft" ? "POST /workflows/test" : "POST /workflows/run", explanation: "Execution uses the local Workflow Engine and AipCoreAdapter." })}
@@ -342,7 +370,7 @@ function renderWorkflows() {
       <div class="section-heading"><div><p class="eyebrow">Durable local state</p><h2 id="workflow-history-title">Workflow history</h2></div>${provenance({ kind: "REAL", source: "reference/automation/data/history.json", explanation: "Stored locally and retained across server restarts." })}</div>
       ${historyRows.length ? dataTable(["Date", "Workflow", "Status", "Duration", "Result", "Origin"], historyRows, "Workflow history") : emptyState("No workflow history", "Completed and failed runs will remain here after restart.")}
     </section>
-    ${boundary("Automation runs locally and sequentially. Taught web workflows may read only the explicitly approved public HTTPS page; login, clicks, CAPTCHA and MFA remain disabled.")}`;
+    ${boundary("Automation runs locally and sequentially. Learned workflows replay only recorded actions in an isolated browser. Passwords, CAPTCHA, MFA and confirmation-required actions remain blocked.")}`;
 
   document.querySelector("#workflow-select")?.addEventListener("change", (event) => {
     state.selectedWorkflow = event.target.value;
@@ -351,6 +379,11 @@ function renderWorkflows() {
   const teachForm = document.querySelector("#teach-workflow-form");
   teachForm?.addEventListener("input", captureTeachDraft);
   teachForm?.addEventListener("submit", teachWorkflow);
+  const learningForm = document.querySelector("#learning-form");
+  learningForm?.addEventListener("input", captureLearningDraft);
+  learningForm?.addEventListener("submit", startLearning);
+  document.querySelector("#finish-learning")?.addEventListener("click", finishLearning);
+  document.querySelector("#cancel-learning")?.addEventListener("click", cancelLearning);
   document.querySelector("#run-workflow")?.addEventListener("click", () => executeSelectedWorkflow("/workflows/run"));
   document.querySelector("#test-workflow")?.addEventListener("click", () => executeSelectedWorkflow("/workflows/test"));
   document.querySelector("#approve-workflow")?.addEventListener("click", approveSelectedWorkflow);
@@ -362,9 +395,14 @@ function captureTeachDraft(event) {
   state.teachDraft[field.name] = field.value;
 }
 
+function captureLearningDraft(event) {
+  const field = event.target;
+  if (!(field instanceof HTMLInputElement) || !(field.name in state.learningDraft)) return;
+  state.learningDraft[field.name] = field.value;
+}
+
 function isTeachFormActive() {
-  const form = document.querySelector("#teach-workflow-form");
-  return Boolean(form && form.contains(document.activeElement));
+  return ["#teach-workflow-form", "#learning-form"].some((selector) => document.querySelector(selector)?.contains(document.activeElement));
 }
 
 function renderTasks(snapshot) {
@@ -557,16 +595,18 @@ async function loadSnapshot() {
   state.error = null;
   renderRoute();
   try {
-    const [snapshotResponse, workflowsResponse, historyResponse] = await Promise.all([
+    const [snapshotResponse, workflowsResponse, historyResponse, learningResponse] = await Promise.all([
       fetch("/api/console/snapshot", { method: "GET", headers: { accept: "application/json" }, cache: "no-store" }),
       fetch("/workflows", { method: "GET", headers: { accept: "application/json" }, cache: "no-store" }),
       fetch("/workflows/history", { method: "GET", headers: { accept: "application/json" }, cache: "no-store" }),
+      fetch("/learning/status", { method: "GET", headers: { accept: "application/json" }, cache: "no-store" }),
     ]);
     if (!snapshotResponse.ok) throw new Error(`Local snapshot returned HTTP ${snapshotResponse.status}`);
-    if (!workflowsResponse.ok || !historyResponse.ok) throw new Error("Local automation data is unavailable");
+    if (!workflowsResponse.ok || !historyResponse.ok || !learningResponse.ok) throw new Error("Local automation data is unavailable");
     state.snapshot = await snapshotResponse.json();
     const workflowData = await workflowsResponse.json();
     const historyData = await historyResponse.json();
+    state.learning = await learningResponse.json();
     state.automation = { workflows: workflowData.workflows, ...historyData };
     state.selectedWorkflow ??= state.automation.workflows[0]?.id ?? null;
     updateChrome(state.snapshot);
@@ -581,13 +621,15 @@ async function loadSnapshot() {
 async function refreshAutomation({ render = true } = {}) {
   if (state.running) return;
   try {
-    const [workflowsResponse, historyResponse] = await Promise.all([
+    const [workflowsResponse, historyResponse, learningResponse] = await Promise.all([
       fetch("/workflows", { headers: { accept: "application/json" }, cache: "no-store" }),
       fetch("/workflows/history", { headers: { accept: "application/json" }, cache: "no-store" }),
+      fetch("/learning/status", { headers: { accept: "application/json" }, cache: "no-store" }),
     ]);
-    if (!workflowsResponse.ok || !historyResponse.ok) return;
+    if (!workflowsResponse.ok || !historyResponse.ok || !learningResponse.ok) return;
     const workflowData = await workflowsResponse.json();
     const historyData = await historyResponse.json();
+    state.learning = await learningResponse.json();
     state.automation = { workflows: workflowData.workflows, ...historyData };
     const route = currentRoute();
     if (render && ["overview", "workflows"].includes(route) && !(route === "workflows" && isTeachFormActive())) renderRoute();
@@ -596,8 +638,91 @@ async function refreshAutomation({ render = true } = {}) {
   }
 }
 
+async function startLearning(event) {
+  event.preventDefault();
+  if (state.learningAction) return;
+  const form = new FormData(event.currentTarget);
+  state.learningAction = true;
+  state.streamError = null;
+  state.workflowNotice = "Opening an isolated Chrome window. Perform the task there, then return and finish the recording.";
+  renderWorkflows();
+  try {
+    const response = await fetch("/learning/start", {
+      method: "POST",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify({
+        name: form.get("name"),
+        start_url: form.get("start_url"),
+        schedule_time: form.get("schedule_time"),
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      }),
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error?.summary ?? `Learning request returned HTTP ${response.status}`);
+    state.learning = payload;
+    state.workflowNotice = "Recording started. Demonstrate the supported task in the Chrome window.";
+  } catch (error) {
+    state.streamError = error instanceof Error ? error.message : "Learning session could not start";
+  } finally {
+    state.learningAction = false;
+    renderWorkflows();
+  }
+}
+
+async function finishLearning() {
+  if (!state.learning.session || state.learningAction) return;
+  state.learningAction = true;
+  state.streamError = null;
+  renderWorkflows();
+  try {
+    const response = await fetch("/learning/stop", {
+      method: "POST",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify({ session_id: state.learning.session.session_id }),
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error?.summary ?? `Learning stop returned HTTP ${response.status}`);
+    state.selectedWorkflow = payload.workflow.id;
+    state.learning = { status: "idle", session: null };
+    state.learningDraft = { name: "", start_url: "", schedule_time: "08:00" };
+    state.workflowNotice = `Learned ${payload.plan.actions.length} browser actions. Test the draft before approval.`;
+    await refreshAutomation({ render: false });
+  } catch (error) {
+    state.streamError = error instanceof Error ? error.message : "Learning session could not finish";
+  } finally {
+    state.learningAction = false;
+    renderWorkflows();
+  }
+}
+
+async function cancelLearning() {
+  if (!state.learning.session || state.learningAction) return;
+  state.learningAction = true;
+  try {
+    const response = await fetch("/learning/cancel", {
+      method: "POST",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify({ session_id: state.learning.session.session_id }),
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error?.summary ?? `Learning cancel returned HTTP ${response.status}`);
+    state.learning = { status: "idle", session: null };
+    state.workflowNotice = "Learning session cancelled. No workflow was created.";
+  } catch (error) {
+    state.streamError = error instanceof Error ? error.message : "Learning session could not be cancelled";
+  } finally {
+    state.learningAction = false;
+    renderWorkflows();
+  }
+}
+
 async function executeSelectedWorkflow(endpoint) {
   if (state.running || !state.selectedWorkflow) return;
+  const selected = state.automation.workflows.find((workflow) => workflow.id === state.selectedWorkflow);
+  const approvedActions = selected?.steps.flatMap((step) => step.action?.type === "browser.replay"
+    ? step.action.plan.actions.map((action, index) => action.requires_confirmation ? index + 1 : null).filter(Boolean)
+    : []) ?? [];
+  if (approvedActions.length && !window.confirm(`This run contains ${approvedActions.length} action(s) marked for human confirmation. Approve them for this run only?`)) return;
   state.running = true;
   state.liveTimeline = [];
   state.streamError = null;
@@ -606,7 +731,7 @@ async function executeSelectedWorkflow(endpoint) {
     const response = await fetch(endpoint, {
       method: "POST",
       headers: { accept: "application/x-ndjson", "content-type": "application/json" },
-      body: JSON.stringify({ workflow_id: state.selectedWorkflow }),
+      body: JSON.stringify({ workflow_id: state.selectedWorkflow, approved_actions: approvedActions }),
     });
     if (!response.ok) {
       const payload = await response.json();

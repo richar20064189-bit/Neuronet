@@ -59,6 +59,24 @@ export class AutomationService {
     });
   }
 
+  async learnBrowserTask({ name, plan, schedule_time: scheduleTime, timezone }) {
+    const title = required(name, "name").slice(0, 100);
+    const id = `${slug(title)}-${this.idFactory().slice(0, 8)}`;
+    const requiresConfirmation = plan.actions.some((action) => action.requires_confirmation || action.secret_required);
+    return this.store.saveWorkflow({
+      id,
+      name: title,
+      status: "draft",
+      created_at: this.clock(),
+      ...(!requiresConfirmation ? { schedule: { kind: "daily", time: required(scheduleTime, "schedule_time"), timezone: required(timezone, "timezone") } } : {}),
+      steps: [{
+        agent: "browser-operator",
+        capability: "browser.operate",
+        action: { type: "browser.replay", plan },
+      }],
+    });
+  }
+
   async test(workflowId, options = {}) {
     return this.run(workflowId, { ...options, trigger: "test" });
   }
@@ -88,9 +106,9 @@ export function createDefaultAutomationService(options = {}) {
     ? path.join(path.dirname(definitionsFile), "taught-workflows.json")
     : path.join(automationRoot, "data/taught-workflows.json"));
   const historyFile = options.historyFile ?? path.join(automationRoot, "data/history.json");
-  const { clock, idFactory, agents, adapterFactory, webReader } = options;
+  const { clock, idFactory, agents, adapterFactory, webReader, browserRunner } = options;
   const store = new JsonWorkflowStore({ definitionsFile, userDefinitionsFile, historyFile });
-  const engine = new WorkflowEngine({ store, clock, idFactory, agents, adapterFactory, webReader });
+  const engine = new WorkflowEngine({ store, clock, idFactory, agents, adapterFactory, webReader, browserRunner });
   return new AutomationService({ store, engine, clock, idFactory });
 }
 

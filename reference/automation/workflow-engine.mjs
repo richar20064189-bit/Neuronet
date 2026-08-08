@@ -2,30 +2,32 @@ import { randomUUID } from "node:crypto";
 import { AipCoreAdapter } from "../aip/aip-core-adapter.mjs";
 import { sanitize } from "../aip/sanitize.mjs";
 import { referenceAgents } from "../kernel/reference-agents.mjs";
-import { AutomationToolInvoker, webReaderAgent } from "./automation-tool-invoker.mjs";
+import { AutomationToolInvoker, browserOperatorAgent, webReaderAgent } from "./automation-tool-invoker.mjs";
 import { SafeWebReader } from "./web-reader.mjs";
+import { BrowserTaskRunner } from "./browser/browser-task-runner.mjs";
 import { AutomationError } from "./workflow-store.mjs";
 
 export class WorkflowEngine {
   constructor({
     store,
-    agents = [...referenceAgents, webReaderAgent],
+    agents = [...referenceAgents, webReaderAgent, browserOperatorAgent],
     idFactory = randomUUID,
     clock = () => new Date().toISOString(),
     adapterFactory,
     webReader = new SafeWebReader(),
+    browserRunner = new BrowserTaskRunner(),
   }) {
     this.store = store;
     this.agents = structuredClone(agents);
     this.idFactory = idFactory;
     this.clock = clock;
-    this.adapterFactory = adapterFactory ?? ((agent, step) => new AipCoreAdapter({
+    this.adapterFactory = adapterFactory ?? ((agent, step, { onProgress, approvedActions } = {}) => new AipCoreAdapter({
       agents: [agent],
-      ...(step.action ? { invocation: new AutomationToolInvoker({ step, webReader }) } : {}),
+      ...(step.action ? { invocation: new AutomationToolInvoker({ step, webReader, browserRunner, onProgress, approvedActions }) } : {}),
     }));
   }
 
-  async execute(workflowId, { onEvent = () => {}, trigger = "manual" } = {}) {
+  async execute(workflowId, { onEvent = () => {}, trigger = "manual", approvedActions = [] } = {}) {
     const workflow = await this.store.getWorkflow(workflowId);
     if (!workflow) throw new AutomationError("workflow_not_found", `Workflow ${workflowId} was not found`);
 
@@ -86,7 +88,13 @@ export class WorkflowEngine {
         execution.messages.push(request);
         await emit("task.request", { step: index + 1, message: request });
 
-        const adapter = this.adapterFactory(structuredClone(agent), structuredClone(step));
+        const adapter = this.adapterFactory(structuredClone(agent), structuredClone(step), {
+          approvedActions,
+          onProgress: async (progress) => {
+            const { event_type: eventType, ...detail } = progress;
+            await emit(eventType, { step: index + 1, agent_id: agent.agent_id, ...detail });
+          },
+        });
         const responses = await adapter.handle(request);
         if (!Array.isArray(responses) || responses.length === 0) {
           throw new AutomationError("invalid_aip_response", `Step ${index + 1} returned no AIP response`);
@@ -155,7 +163,9 @@ export class WorkflowEngine {
   #taskRequest({ workflow, step, agent, correlationId, index }) {
     const goal = step.action?.type === "web.read"
       ? `Read ${step.action.url}${step.action.match ? ` and find “${step.action.match}”` : ""}`
-      : `Execute ${workflow.name} step ${index + 1} with ${agent.name}`;
+      : step.action?.type === "browser.replay"
+        ? `Replay ${step.action.plan.actions.length} approved browser actions from ${step.action.plan.start_url}`
+        : `Execute ${workflow.name} step ${index + 1} with ${agent.name}`;
     return {
       aip_version: "aip/0.1",
       message_id: this.idFactory(),
