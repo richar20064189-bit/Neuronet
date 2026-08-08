@@ -46,7 +46,7 @@ test("navigation exposes every Sprint 003 shell route", async () => {
   const routes = ["overview", "agents", "tasks", "evidence", "inspector", "conformance", "settings"];
   for (const route of routes) assert.match(html, new RegExp(`href=["']#${route}["']`));
   for (const label of ["Overview", "Agents", "Tasks", "Evidence", "AIP Inspector", "Conformance", "Settings"]) assert.match(html, new RegExp(`>${label}<`));
-  assert.match(html, /Coming soon/);
+  assert.match(html, /<span class="nav-badge">AI<\/span>/);
 });
 
 test("Overview preserves required modules and explicit provenance", async () => {

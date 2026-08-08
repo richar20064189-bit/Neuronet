@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { createDefaultAutomationService } from "../automation/automation-service.mjs";
 import { WorkflowScheduler } from "../automation/workflow-scheduler.mjs";
 import { TaskLearningService } from "../automation/browser/task-learning-service.mjs";
+import { AiWorkflowCopilot } from "../ai/ai-workflow-copilot.mjs";
 import { loadLocalConsoleSnapshot } from "./src/application/local-console-snapshot.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -83,11 +84,53 @@ export function createConsoleServer({
   snapshotLoader = loadLocalConsoleSnapshot,
   automationService = createDefaultAutomationService(),
   learningService,
+  aiCopilot,
 } = {}) {
   const activeLearningService = learningService ?? new TaskLearningService({ automationService });
+  const activeAiCopilot = aiCopilot ?? new AiWorkflowCopilot({ automationService });
   return createServer(async (request, response) => {
     try {
       const url = new URL(request.url, "http://localhost");
+
+      if (url.pathname === "/ai/status") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          response.setHeader("allow", "GET, HEAD");
+          return sendJson(response, 405, { error: "Method not allowed" });
+        }
+        return sendJson(response, 200, activeAiCopilot.status(), request.method === "HEAD");
+      }
+
+      if (url.pathname === "/ai/configure") {
+        if (request.method !== "POST" && request.method !== "DELETE") {
+          response.setHeader("allow", "POST, DELETE");
+          return sendJson(response, 405, { error: "Method not allowed" });
+        }
+        try {
+          const body = await readJsonBody(request);
+          const result = request.method === "DELETE"
+            ? activeAiCopilot.remove(body.provider)
+            : activeAiCopilot.configure(body);
+          return sendJson(response, 200, result);
+        } catch (error) {
+          return sendJson(response, error?.code === "request_too_large" ? 413 : 400, { error: automationError(error) });
+        }
+      }
+
+      if (url.pathname === "/ai/workflows/draft") {
+        if (request.method !== "POST") {
+          response.setHeader("allow", "POST");
+          return sendJson(response, 405, { error: "Method not allowed" });
+        }
+        try {
+          const result = await activeAiCopilot.createDraft(await readJsonBody(request));
+          return sendJson(response, 201, result);
+        } catch (error) {
+          const status = error?.code === "ai_provider_not_configured" ? 409
+            : ["ai_rate_limited", "ai_providers_unavailable", "ai_provider_unavailable", "ai_timeout"].includes(error?.code) ? 503
+              : error?.code === "request_too_large" ? 413 : 400;
+          return sendJson(response, status, { error: automationError(error) });
+        }
+      }
 
       if (url.pathname === "/learning/status") {
         if (request.method !== "GET" && request.method !== "HEAD") {
@@ -248,10 +291,12 @@ export async function startConsoleServer({
   snapshotLoader = loadLocalConsoleSnapshot,
   automationService = createDefaultAutomationService(),
   learningService,
+  aiCopilot,
   scheduler,
 } = {}) {
   const activeLearningService = learningService ?? new TaskLearningService({ automationService });
-  const server = createConsoleServer({ snapshotLoader, automationService, learningService: activeLearningService });
+  const activeAiCopilot = aiCopilot ?? new AiWorkflowCopilot({ automationService });
+  const server = createConsoleServer({ snapshotLoader, automationService, learningService: activeLearningService, aiCopilot: activeAiCopilot });
   const activeScheduler = scheduler ?? new WorkflowScheduler({ service: automationService });
   await new Promise((resolve, reject) => {
     server.once("error", reject);

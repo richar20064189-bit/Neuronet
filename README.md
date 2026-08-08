@@ -28,6 +28,14 @@ La estructura futura del repositorio, sus límites, responsables y reglas de cre
 - MVP: [MVP v0.1](docs/06-mvp-v0.1.md), [Plan de Desarrollo](docs/07-plan-de-desarrollo-v0.1.md)
 - RFC: [0001](rfc/0001-identidad-y-firma-de-permisos.md), [0002](rfc/0002-mensajes-aip-y-ciclo-de-vida.md), [0003](rfc/0003-descubrimiento-y-capacidades.md), [0004](rfc/0004-evidencia-resultados-y-reputacion.md), [0005](rfc/0005-pagos-costos-y-autorizacion-economica.md), [0006](rfc/0006-firma-de-mensajes-y-autenticacion.md), [0007](rfc/0007-transporte-reintentos-y-entrega.md), [0008](rfc/0008-versionado-y-compatibilidad-aip.md)
 
+## AI Copilot de la consola
+
+La consola puede convertir una instrucción en un borrador de workflow mediante proveedores de IA cloud. La integración es neutral respecto al proveedor y admite OpenRouter, Groq, Cerebras, Gemini, Mistral y GitHub Models. No instala modelos de IA en la computadora.
+
+Ejecuta `npm start`, abre `http://localhost:3000`, configura una clave en **Settings** y crea la propuesta desde **Workflows**. Las claves introducidas en la interfaz viven únicamente en la memoria del servidor hasta que se detenga el proceso; no se guardan en el navegador, workflows, historial ni evidencia. También pueden proporcionarse al iniciar el servidor mediante `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `CEREBRAS_API_KEY`, `GEMINI_API_KEY`, `MISTRAL_API_KEY` o `GITHUB_MODELS_TOKEN`.
+
+La IA solo propone pasos compatibles con los agentes existentes. Todo borrador debe superar una ejecución de prueba y recibir aprobación humana antes de activarse o programarse.
+
 ## Siguiente fase
 
 Preparar el piloto: convertir los documentos aprobados en una lista de pruebas, escenarios de extremo a extremo y entrevistas con usuarios.
