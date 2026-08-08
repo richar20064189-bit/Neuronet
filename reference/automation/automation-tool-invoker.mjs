@@ -23,12 +23,20 @@ export const browserOperatorAgent = {
 export class AutomationToolInvoker {
   #outputs = new Map();
 
-  constructor({ step, webReader = new SafeWebReader(), browserRunner = new BrowserTaskRunner(), onProgress = async () => {}, approvedActions = [] }) {
+  constructor({
+    step,
+    webReader = new SafeWebReader(),
+    browserRunner = new BrowserTaskRunner(),
+    onProgress = async () => {},
+    approvedActions = [],
+    visualReview = false,
+  }) {
     this.step = structuredClone(step);
     this.webReader = webReader;
     this.browserRunner = browserRunner;
     this.onProgress = onProgress;
     this.approvedActions = structuredClone(approvedActions);
+    this.visualReview = visualReview;
   }
 
   async invoke(request) {
@@ -51,7 +59,11 @@ export class AutomationToolInvoker {
   async #execute() {
     if (this.step.action?.type === "web.read") return this.webReader.read(this.step.action);
     if (this.step.action?.type === "browser.replay") {
-      return this.browserRunner.run(this.step.action.plan, { onAction: this.onProgress, approvedActions: this.approvedActions });
+      return this.browserRunner.run(this.step.action.plan, {
+        onAction: this.onProgress,
+        approvedActions: this.approvedActions,
+        visualReview: this.visualReview,
+      });
     }
     throw new AutomationError("unsupported_automation_action", "Automation action is not supported");
   }

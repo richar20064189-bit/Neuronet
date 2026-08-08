@@ -21,13 +21,13 @@ export class WorkflowEngine {
     this.agents = structuredClone(agents);
     this.idFactory = idFactory;
     this.clock = clock;
-    this.adapterFactory = adapterFactory ?? ((agent, step, { onProgress, approvedActions } = {}) => new AipCoreAdapter({
+    this.adapterFactory = adapterFactory ?? ((agent, step, { onProgress, approvedActions, visualReview } = {}) => new AipCoreAdapter({
       agents: [agent],
-      ...(step.action ? { invocation: new AutomationToolInvoker({ step, webReader, browserRunner, onProgress, approvedActions }) } : {}),
+      ...(step.action ? { invocation: new AutomationToolInvoker({ step, webReader, browserRunner, onProgress, approvedActions, visualReview }) } : {}),
     }));
   }
 
-  async execute(workflowId, { onEvent = () => {}, trigger = "manual", approvedActions = [] } = {}) {
+  async execute(workflowId, { onEvent = () => {}, trigger = "manual", approvedActions = [], visualReview = false } = {}) {
     const workflow = await this.store.getWorkflow(workflowId);
     if (!workflow) throw new AutomationError("workflow_not_found", `Workflow ${workflowId} was not found`);
 
@@ -90,6 +90,7 @@ export class WorkflowEngine {
 
         const adapter = this.adapterFactory(structuredClone(agent), structuredClone(step), {
           approvedActions,
+          visualReview,
           onProgress: async (progress) => {
             const { event_type: eventType, ...detail } = progress;
             await emit(eventType, { step: index + 1, agent_id: agent.agent_id, ...detail });

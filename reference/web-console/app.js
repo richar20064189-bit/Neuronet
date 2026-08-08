@@ -271,6 +271,7 @@ function renderWorkflows() {
   const selected = state.selectedWorkflow ?? workflows[0]?.id ?? "";
   state.selectedWorkflow = selected || null;
   const selectedDefinition = workflows.find((workflow) => workflow.id === selected) ?? null;
+  const isBrowserWorkflow = selectedDefinition?.steps.some((step) => step.action?.type === "browser.replay") ?? false;
   const hasPassedTest = history.some((execution) => execution.workflow_id === selected && execution.trigger === "test" && execution.status === "completed");
   const latestExecution = state.lastExecution?.workflow_id === selected
     ? state.lastExecution
@@ -347,10 +348,11 @@ function renderWorkflows() {
       </div>
       <div class="workflow-actions">
         ${selectedDefinition?.status === "draft"
-          ? `<button class="run-button" id="test-workflow" type="button" ${state.running ? "disabled" : ""}>${state.running ? "Testing…" : "Test Draft"}</button><button class="secondary-button" id="approve-workflow" type="button" ${state.running || !hasPassedTest ? "disabled" : ""}>${selectedDefinition.schedule ? "Approve & Schedule" : "Approve Manual Task"}</button>`
+          ? `<button class="run-button" id="test-workflow" type="button" ${state.running ? "disabled" : ""}>${state.running ? "Testing…" : isBrowserWorkflow ? "Test Visually" : "Test Draft"}</button><button class="secondary-button" id="approve-workflow" type="button" ${state.running || !hasPassedTest ? "disabled" : ""}>${selectedDefinition.schedule ? "Approve & Schedule" : "Approve Manual Task"}</button>`
           : `<button class="run-button" id="run-workflow" type="button" ${state.running || !workflows.length ? "disabled" : ""}>${state.running ? "Running…" : "Run Workflow"}</button>`}
       </div>
       ${provenance({ kind: "REAL", source: selectedDefinition?.status === "draft" ? "POST /workflows/test" : "POST /workflows/run", explanation: "Execution uses the local Workflow Engine and AipCoreAdapter." })}
+      ${isBrowserWorkflow ? `<p class="workflow-control-note">Visual tests keep the isolated Chrome result open for 10 seconds after the recorded actions finish.</p>` : ""}
     </section>
     ${state.streamError ? `<div class="stream-error" role="alert">${escapeHtml(state.streamError)}</div>` : ""}
     <section class="workflow-layout">
@@ -807,7 +809,11 @@ async function executeSelectedWorkflow(endpoint) {
     const response = await fetch(endpoint, {
       method: "POST",
       headers: { accept: "application/x-ndjson", "content-type": "application/json" },
-      body: JSON.stringify({ workflow_id: state.selectedWorkflow, approved_actions: approvedActions }),
+      body: JSON.stringify({
+        workflow_id: state.selectedWorkflow,
+        approved_actions: approvedActions,
+        visual_review: endpoint === "/workflows/test",
+      }),
     });
     if (!response.ok) {
       const payload = await response.json();

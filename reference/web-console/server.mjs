@@ -195,7 +195,11 @@ export function createConsoleServer({
         try { body = await readJsonBody(request); } catch (error) { return sendJson(response, 400, { error: automationError(error) }); }
         const workflow = typeof body.workflow_id === "string" ? await automationService.getWorkflow(body.workflow_id) : null;
         if (!workflow) return sendJson(response, 404, { error: { code: "workflow_not_found", summary: "Workflow was not found" } });
-        return streamExecution(response, (onEvent) => automationService.test(workflow.id, { onEvent, approvedActions: validApprovedActions(body.approved_actions) }));
+        return streamExecution(response, (onEvent) => automationService.test(workflow.id, {
+          onEvent,
+          approvedActions: validApprovedActions(body.approved_actions),
+          visualReview: body.visual_review === true,
+        }));
       }
 
       if (url.pathname === "/workflows/approve") {

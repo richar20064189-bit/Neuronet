@@ -4,16 +4,25 @@ import { AutomationError } from "../workflow-store.mjs";
 import { assertReplayAllowed, validatePublicBrowserUrl, validateRecordedActions } from "./browser-policy.mjs";
 
 export class BrowserTaskRunner {
-  constructor({ browserType = chromium, channel = "chrome", headless = false, allowLocal = false, resolver, actionTimeoutMs = 15_000 } = {}) {
+  constructor({
+    browserType = chromium,
+    channel = "chrome",
+    headless = false,
+    allowLocal = false,
+    resolver,
+    actionTimeoutMs = 15_000,
+    reviewDurationMs = 10_000,
+  } = {}) {
     this.browserType = browserType;
     this.channel = channel;
     this.headless = headless;
     this.allowLocal = allowLocal;
     this.resolver = resolver;
     this.actionTimeoutMs = actionTimeoutMs;
+    this.reviewDurationMs = reviewDurationMs;
   }
 
-  async run(plan, { onAction = async () => {}, approvedActions = [] } = {}) {
+  async run(plan, { onAction = async () => {}, approvedActions = [], visualReview = false } = {}) {
     if (plan?.schema_version !== "browser-plan/0.1") throw new AutomationError("invalid_browser_plan", "Browser plan version is not supported");
     const startUrl = await validatePublicBrowserUrl(plan.start_url, { allowLocal: this.allowLocal, resolver: this.resolver });
     const actions = validateRecordedActions(plan.actions);
@@ -43,7 +52,7 @@ export class BrowserTaskRunner {
       if (!verification.passed) {
         throw new AutomationError("browser_outcome_mismatch", `Browser task finished at an unexpected ${verification.failed.join(" and ")}`);
       }
-      return {
+      const result = {
         ...output,
         checked_at: new Date().toISOString(),
         actions_completed: completed.length,
@@ -51,6 +60,16 @@ export class BrowserTaskRunner {
         verification,
         content_sha256: createHash("sha256").update(output.excerpt).digest("hex"),
       };
+      if (visualReview && this.reviewDurationMs > 0) {
+        await onAction({
+          event_type: "browser.review_ready",
+          duration_ms: this.reviewDurationMs,
+          url: output.url,
+          title: output.title,
+        });
+        await page.waitForTimeout(this.reviewDurationMs);
+      }
+      return result;
     } catch (error) {
       if (error instanceof AutomationError) throw error;
       throw new AutomationError("browser_execution_failed", "Browser task could not complete a recorded action");

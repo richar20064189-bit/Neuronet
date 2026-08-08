@@ -38,12 +38,13 @@ test("records a demonstrated browser task and replays it in a real isolated Chro
   assert.equal(plan.actions[0].value, "Ricardo");
 
   const progress = [];
-  const runner = new BrowserTaskRunner({ headless: true, allowLocal: true });
-  const output = await runner.run(plan, { onAction: async (event) => progress.push(event) });
+  const runner = new BrowserTaskRunner({ headless: true, allowLocal: true, reviewDurationMs: 1 });
+  const output = await runner.run(plan, { onAction: async (event) => progress.push(event), visualReview: true });
   assert.match(output.excerpt, /Hello Ricardo/);
   assert.equal(output.actions_completed, 2);
   assert.equal(output.verification.passed, true);
   assert.equal(progress.filter((event) => event.event_type === "browser.action_completed").length, 2);
+  assert.equal(progress.filter((event) => event.event_type === "browser.review_ready").length, 1);
   assert.match(output.content_sha256, /^[a-f0-9]{64}$/);
 });
 
