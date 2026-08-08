@@ -28,7 +28,9 @@ test("OpenAI-compatible free provider executes a real request shape and parses i
   assert.equal(result.draft.name, "Daily availability");
   assert.equal(observed.url, "https://api.groq.com/openai/v1/chat/completions");
   assert.equal(observed.init.headers.authorization, "Bearer groq-secret");
-  assert.equal(observed.body.response_format.type, "json_object");
+  assert.equal(observed.body.response_format.type, "json_schema");
+  assert.equal(observed.body.response_format.json_schema.strict, true);
+  assert.equal(observed.body.response_format.json_schema.schema.additionalProperties, false);
   assert.match(observed.body.messages[0].content, /Never invent browser clicks/);
   assert.match(observed.body.messages[0].content, /Required JSON Schema/);
   assert.match(observed.body.messages[0].content, /"required":\["name","summary","schedule","steps","assumptions","risks"\]/);

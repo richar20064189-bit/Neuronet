@@ -63,6 +63,7 @@ export class CloudAiRouter {
 
 function openAiCompatibleRequest(provider, configuration, instruction) {
   const structuredInstructions = `${workflowPlannerInstructions}\n\nRequired JSON Schema:\n${JSON.stringify(workflowDraftSchema)}`;
+  const supportsStrictSchema = provider.id === "openrouter" || provider.id === "groq";
   return {
     url: provider.endpoint,
     init: {
@@ -79,7 +80,15 @@ function openAiCompatibleRequest(provider, configuration, instruction) {
           { role: "system", content: structuredInstructions },
           { role: "user", content: instruction },
         ],
-        response_format: { type: "json_object" },
+        response_format: supportsStrictSchema ? {
+          type: "json_schema",
+          json_schema: {
+            name: "neuronet_workflow_draft",
+            strict: true,
+            schema: workflowDraftSchema,
+          },
+        } : { type: "json_object" },
+        ...(provider.id === "openrouter" ? { provider: { require_parameters: true } } : {}),
         temperature: 0.1,
         max_tokens: 2_000,
       }),
