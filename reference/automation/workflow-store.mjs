@@ -1,13 +1,9 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { validateBrowserUrl, validateRecordedActions } from "./browser/browser-policy.mjs";
+import { AutomationError } from "./automation-error.mjs";
 
-export class AutomationError extends Error {
-  constructor(code, message) {
-    super(message);
-    this.name = "AutomationError";
-    this.code = code;
-  }
-}
+export { AutomationError } from "./automation-error.mjs";
 
 export class JsonWorkflowStore {
   #writeQueue = Promise.resolve();
@@ -153,8 +149,27 @@ function validateWorkflow(value) {
 
 function validateAction(value, workflowId, index) {
   if (value === undefined) return null;
-  if (!value || typeof value !== "object" || Array.isArray(value) || value.type !== "web.read") {
+  if (!value || typeof value !== "object" || Array.isArray(value) || !["web.read", "browser.replay"].includes(value.type)) {
     throw new AutomationError("invalid_workflow", `Workflow ${workflowId} step ${index + 1} has an invalid action`);
+  }
+  if (value.type === "browser.replay") {
+    const plan = value.plan;
+    if (!plan || typeof plan !== "object" || plan.schema_version !== "browser-plan/0.1") {
+      throw new AutomationError("invalid_workflow", `Workflow ${workflowId} step ${index + 1} has an invalid browser plan`);
+    }
+    return {
+      type: "browser.replay",
+      plan: {
+        schema_version: "browser-plan/0.1",
+        start_url: validateBrowserUrl(plan.start_url).href,
+        actions: validateRecordedActions(plan.actions),
+        expected: {
+          final_url: nonEmpty(plan.expected?.final_url ?? plan.start_url, "browser.plan.expected.final_url"),
+          title: String(plan.expected?.title ?? "").trim().slice(0, 300),
+          excerpt: String(plan.expected?.excerpt ?? "").trim().slice(0, 1_000),
+        },
+      },
+    };
   }
   return {
     type: "web.read",

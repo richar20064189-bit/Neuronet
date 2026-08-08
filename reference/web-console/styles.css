@@ -1069,6 +1069,44 @@ pre {
   overflow-wrap: anywhere;
 }
 
+.learning-panel {
+  display: grid;
+  grid-template-columns: minmax(250px, .72fr) minmax(420px, 1.28fr);
+  gap: 28px;
+  margin-bottom: 18px;
+  padding: 28px;
+  border: 1px solid #31584f;
+  border-radius: 14px;
+  background: radial-gradient(circle at 10% 0%, rgba(57, 203, 151, .11), transparent 42%), #0e1715;
+  box-shadow: inset 0 1px rgba(255,255,255,.02);
+}
+
+.learning-panel__intro h2 { margin: 6px 0 9px; font-size: 1.35rem; }
+.learning-panel__intro > p:not(.eyebrow) { max-width: 440px; margin-bottom: 15px; color: var(--text-soft); font-size: .75rem; line-height: 1.65; }
+.learning-form { display: grid; grid-template-columns: 1fr auto; align-content: start; gap: 14px; }
+.learning-form label { display: grid; gap: 7px; }
+.learning-form label span { color: #8fa099; font-size: .58rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.learning-form input { min-width: 0; padding: 12px 13px; border: 1px solid #2d433d; border-radius: 8px; outline: none; background: #0a1110; color: var(--text); }
+.learning-form input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(67, 214, 158, .09); }
+.learning-form__wide { grid-column: 1 / -1; }
+.learning-form .run-button { align-self: end; }
+.learning-safety { grid-column: 1 / -1; margin: 0; padding-top: 4px; color: #768881; font-size: .6rem; line-height: 1.55; }
+
+.learning-session { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; padding: 17px; border: 1px solid #31584f; border-radius: 10px; background: #09110f; }
+.learning-session h3 { margin: 2px 0 5px; font-size: .92rem; }
+.learning-session a { color: var(--blue); font-size: .62rem; overflow-wrap: anywhere; }
+.learning-session > strong { align-self: start; color: var(--accent); font-size: .72rem; }
+.learning-session > ol { display: grid; grid-column: 1 / -1; gap: 6px; max-height: 190px; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.learning-session li { display: grid; grid-template-columns: 22px 58px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 7px 9px; border-radius: 6px; background: #101c19; font-size: .6rem; }
+.learning-session li b { display: grid; width: 20px; height: 20px; place-items: center; border-radius: 50%; background: #1f3d34; color: var(--accent); }
+.learning-session li span { color: #bfd0ca; font-weight: 800; text-transform: uppercase; }
+.learning-session li small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.learning-session li em { padding: 3px 6px; border-radius: 999px; background: #3b2d17; color: #efbd65; font-style: normal; }
+.learning-session__empty { display: block !important; color: var(--muted); }
+.learning-session__actions { display: flex; grid-column: 1 / -1; gap: 8px; }
+.recording-pulse { display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: #ff6b61; box-shadow: 0 0 0 5px rgba(255, 107, 97, .1); animation: recording-pulse 1.6s infinite; }
+@keyframes recording-pulse { 50% { box-shadow: 0 0 0 9px rgba(255, 107, 97, 0); } }
+
 .teach-panel {
   display: grid;
   grid-template-columns: minmax(240px, .7fr) minmax(0, 1.3fr);
@@ -1309,6 +1347,7 @@ pre {
   .message-card summary { grid-template-columns: 115px minmax(120px, 1fr) auto; }
   .message-card summary time, .message-card summary .provenance { display: none; }
   .automation-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .learning-panel { grid-template-columns: 1fr; }
   .teach-panel { grid-template-columns: 1fr; }
 }
 
@@ -1330,6 +1369,8 @@ pre {
   .release-mark { display: none; }
   .agent-grid, .split-panels { grid-template-columns: 1fr; }
   .workflow-layout { grid-template-columns: 1fr; }
+  .learning-form { grid-template-columns: 1fr; }
+  .learning-form__wide { grid-column: auto; }
   .teach-form { grid-template-columns: 1fr; }
   .teach-form__wide { grid-column: auto; }
 }
@@ -1364,6 +1405,9 @@ pre {
   .timeline-event { grid-template-columns: 16px minmax(0, 1fr); }
   .timeline-event time { grid-column: 2; }
   .teach-panel { padding: 20px; }
+  .learning-panel { padding: 20px; }
+  .learning-session li { grid-template-columns: 22px minmax(0, 1fr); }
+  .learning-session li small, .learning-session li em { grid-column: 2; }
   .web-result { grid-template-columns: 1fr; }
   .web-result > p, .web-result > code { grid-column: auto; }
   .web-result > .provenance { justify-self: start; }

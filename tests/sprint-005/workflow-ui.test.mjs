@@ -38,13 +38,13 @@ test("live dashboard uses local automation metrics with explicit provenance", as
   assert.match(script, /setInterval\(\(\) => refreshAutomation\(\), 5000\)/);
 });
 
-test("automation browser calls remain same-origin and dependency-free", async () => {
+test("Console calls remain same-origin with only approved runtime dependencies", async () => {
   const [html, script, manifest] = await Promise.all([
     readFile(projectFile("reference/web-console/index.html"), "utf8"),
     readFile(projectFile("reference/web-console/app.js"), "utf8"),
     readFile(projectFile("package.json"), "utf8").then(JSON.parse),
   ]);
   assert.doesNotMatch(`${html}\n${script}`, /(?:src|href|fetch\()\s*[=(]?\s*["']https?:\/\//i);
-  assert.deepEqual(manifest.dependencies, { ajv: "8.17.1" });
+  assert.deepEqual(manifest.dependencies, { ajv: "8.17.1", playwright: "1.55.1" });
   assert.equal(manifest.scripts.start, "node reference/web-console/server.mjs");
 });
