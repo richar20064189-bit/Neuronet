@@ -62,6 +62,7 @@ export class CloudAiRouter {
 }
 
 function openAiCompatibleRequest(provider, configuration, instruction) {
+  const structuredInstructions = `${workflowPlannerInstructions}\n\nRequired JSON Schema:\n${JSON.stringify(workflowDraftSchema)}`;
   return {
     url: provider.endpoint,
     init: {
@@ -75,7 +76,7 @@ function openAiCompatibleRequest(provider, configuration, instruction) {
       body: JSON.stringify({
         model: configuration.model,
         messages: [
-          { role: "system", content: workflowPlannerInstructions },
+          { role: "system", content: structuredInstructions },
           { role: "user", content: instruction },
         ],
         response_format: { type: "json_object" },

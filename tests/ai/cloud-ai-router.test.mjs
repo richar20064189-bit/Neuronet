@@ -30,6 +30,8 @@ test("OpenAI-compatible free provider executes a real request shape and parses i
   assert.equal(observed.init.headers.authorization, "Bearer groq-secret");
   assert.equal(observed.body.response_format.type, "json_object");
   assert.match(observed.body.messages[0].content, /Never invent browser clicks/);
+  assert.match(observed.body.messages[0].content, /Required JSON Schema/);
+  assert.match(observed.body.messages[0].content, /"required":\["name","summary","schedule","steps","assumptions","risks"\]/);
 });
 
 test("automatic routing falls back after a rate-limited provider", async () => {
