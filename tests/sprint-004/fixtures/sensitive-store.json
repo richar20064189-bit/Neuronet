@@ -1,0 +1,43 @@
+{
+  "tasks": [
+    {
+      "id": "task-safe",
+      "goal": "Safe task",
+      "status": "completed",
+      "createdAt": "2026-08-07T00:00:00.000Z",
+      "updatedAt": "2026-08-07T00:00:01.000Z",
+      "results": [],
+      "secret": "remove-me"
+    }
+  ],
+  "events": [
+    {
+      "id": "event-safe",
+      "taskId": "task-safe",
+      "type": "task.completed",
+      "summary": "Safe summary",
+      "actor": "agent-test",
+      "timestamp": "2026-08-07T00:00:01.000Z",
+      "credential": "remove-me"
+    }
+  ],
+  "messages": [
+    {
+      "id": "message-safe",
+      "version": "aip/0.1",
+      "taskId": "task-safe",
+      "type": "task.result",
+      "from": "agent-test",
+      "to": "agent-user",
+      "timestamp": "2026-08-07T00:00:01.000Z",
+      "payload": {
+        "visible": "kept",
+        "authorization": "remove-me",
+        "nested": [
+          { "api_key": "remove-me" }
+        ]
+      },
+      "stack": "remove-me"
+    }
+  ]
+}
