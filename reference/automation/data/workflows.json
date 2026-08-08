@@ -1,0 +1,33 @@
+{
+  "schema_version": "workflow-definitions/0.1",
+  "workflows": [
+    {
+      "id": "core-flow-demo",
+      "name": "Core Flow Demo",
+      "steps": [
+        {
+          "agent": "agent-a",
+          "capability": "software-planning"
+        },
+        {
+          "agent": "agent-b",
+          "capability": "research"
+        }
+      ]
+    },
+    {
+      "id": "research-planning-cycle",
+      "name": "Research to Planning",
+      "steps": [
+        {
+          "agent": "agent-b",
+          "capability": "research"
+        },
+        {
+          "agent": "agent-a",
+          "capability": "software-planning"
+        }
+      ]
+    }
+  ]
+}

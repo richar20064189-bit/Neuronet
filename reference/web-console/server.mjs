@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createDefaultAutomationService } from "../automation/automation-service.mjs";
 import { loadLocalConsoleSnapshot } from "./src/application/local-console-snapshot.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -23,18 +24,110 @@ function sendJson(response, status, payload, headOnly = false) {
   response.end(headOnly ? undefined : content);
 }
 
-export function createConsoleServer({ snapshotLoader = loadLocalConsoleSnapshot } = {}) {
+function automationError(error) {
+  return {
+    code: typeof error?.code === "string" ? error.code : "automation_failed",
+    summary: error instanceof Error ? error.message : "Automation request failed",
+  };
+}
+
+async function readJsonBody(request, limit = 64 * 1024) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request) {
+    size += chunk.byteLength;
+    if (size > limit) {
+      const error = new Error("Request body is too large");
+      error.code = "request_too_large";
+      throw error;
+    }
+    chunks.push(chunk);
+  }
+  if (!chunks.length) return {};
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    const error = new Error("Request body must be valid JSON");
+    error.code = "invalid_json";
+    throw error;
+  }
+}
+
+function writeStreamRecord(response, record) {
+  response.write(`${JSON.stringify(record)}\n`);
+}
+
+export function createConsoleServer({
+  snapshotLoader = loadLocalConsoleSnapshot,
+  automationService = createDefaultAutomationService(),
+} = {}) {
   return createServer(async (request, response) => {
     try {
       const url = new URL(request.url, "http://localhost");
-      if (request.method !== "GET" && request.method !== "HEAD") {
-        response.setHeader("allow", "GET, HEAD");
-        return sendJson(response, 405, { error: "Method not allowed" }, false);
+
+      if (url.pathname === "/workflows/run") {
+        if (request.method !== "POST") {
+          response.setHeader("allow", "POST");
+          return sendJson(response, 405, { error: "Method not allowed" });
+        }
+        let body;
+        try {
+          body = await readJsonBody(request);
+        } catch (error) {
+          return sendJson(response, error.code === "request_too_large" ? 413 : 400, { error: automationError(error) });
+        }
+        if (typeof body.workflow_id !== "string" || !body.workflow_id.trim()) {
+          return sendJson(response, 400, { error: { code: "invalid_workflow_id", summary: "workflow_id is required" } });
+        }
+        const workflow = await automationService.getWorkflow(body.workflow_id);
+        if (!workflow) {
+          return sendJson(response, 404, { error: { code: "workflow_not_found", summary: `Workflow ${body.workflow_id} was not found` } });
+        }
+
+        response.writeHead(200, {
+          "content-type": "application/x-ndjson; charset=utf-8",
+          "cache-control": "no-store",
+          "x-content-type-options": "nosniff",
+        });
+        try {
+          const execution = await automationService.run(workflow.id, {
+            onEvent: (event) => writeStreamRecord(response, { type: "event", event }),
+          });
+          writeStreamRecord(response, { type: "complete", execution });
+        } catch (error) {
+          writeStreamRecord(response, { type: "error", error: automationError(error) });
+        }
+        return response.end();
       }
 
       if (url.pathname === "/api/console/snapshot") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          response.setHeader("allow", "GET, HEAD");
+          return sendJson(response, 405, { error: "Method not allowed" });
+        }
         const snapshot = await snapshotLoader();
         return sendJson(response, 200, snapshot, request.method === "HEAD");
+      }
+
+      if (url.pathname === "/workflows") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          response.setHeader("allow", "GET, HEAD");
+          return sendJson(response, 405, { error: "Method not allowed" });
+        }
+        return sendJson(response, 200, { workflows: await automationService.listWorkflows() }, request.method === "HEAD");
+      }
+
+      if (url.pathname === "/workflows/history") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          response.setHeader("allow", "GET, HEAD");
+          return sendJson(response, 405, { error: "Method not allowed" });
+        }
+        return sendJson(response, 200, await automationService.historyView(), request.method === "HEAD");
+      }
+
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        response.setHeader("allow", "GET, HEAD");
+        return sendJson(response, 405, { error: "Method not allowed" });
       }
 
       const asset = files.get(url.pathname);
@@ -63,8 +156,9 @@ export async function startConsoleServer({
   host = process.env.HOST || "127.0.0.1",
   logger = console.log,
   snapshotLoader = loadLocalConsoleSnapshot,
+  automationService = createDefaultAutomationService(),
 } = {}) {
-  const server = createConsoleServer({ snapshotLoader });
+  const server = createConsoleServer({ snapshotLoader, automationService });
   await new Promise((resolve, reject) => {
     server.once("error", reject);
     server.listen(port, host, resolve);
