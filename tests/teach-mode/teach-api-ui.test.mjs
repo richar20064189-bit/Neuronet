@@ -80,6 +80,9 @@ test("Workflow Studio exposes teaching, testing, approval, scheduling and verifi
   ]);
   for (const phrase of ["Teach NeuroNet", "Create Draft", "Test Draft", "Approve & Schedule", "Latest verified output"]) assert.match(script, new RegExp(phrase));
   for (const endpoint of ["/workflows/teach", "/workflows/test", "/workflows/approve"]) assert.match(script, new RegExp(endpoint.replaceAll("/", "\\/")));
+  assert.match(script, /captureTeachDraft/);
+  assert.match(script, /isTeachFormActive\(\)/);
+  assert.match(script, /state\.teachDraft\[field\.name\] = field\.value/);
   assert.match(styles, /\.teach-panel/);
   assert.match(styles, /\.web-result/);
   assert.doesNotMatch(`${html}\n${script}`, /fetch\(["']https?:\/\//i);

@@ -22,6 +22,12 @@ const state = {
   streamError: null,
   workflowNotice: null,
   lastExecution: null,
+  teachDraft: {
+    name: "",
+    url: "",
+    match: "",
+    schedule_time: "08:00",
+  },
   loading: true,
   error: null,
 };
@@ -290,10 +296,10 @@ function renderWorkflows() {
         ${provenance({ kind: "REAL", source: "POST /workflows/teach", explanation: "Creates a persisted local draft; no task is activated silently." })}
       </div>
       <form id="teach-workflow-form" class="teach-form">
-        <label><span>Process name</span><input name="name" required maxlength="100" placeholder="Daily competitor price check" /></label>
-        <label class="teach-form__wide"><span>Public HTTPS page</span><input name="url" type="url" required placeholder="https://example.com/pricing" /></label>
-        <label><span>Text to monitor</span><input name="match" maxlength="200" placeholder="Out of stock" /></label>
-        <label><span>Run every day at</span><input name="schedule_time" type="time" required value="08:00" /></label>
+        <label><span>Process name</span><input name="name" required maxlength="100" value="${escapeHtml(state.teachDraft.name)}" placeholder="Daily competitor price check" /></label>
+        <label class="teach-form__wide"><span>Public HTTPS page</span><input name="url" type="url" required value="${escapeHtml(state.teachDraft.url)}" placeholder="https://example.com/pricing" /></label>
+        <label><span>Text to monitor</span><input name="match" maxlength="200" value="${escapeHtml(state.teachDraft.match)}" placeholder="Out of stock" /></label>
+        <label><span>Run every day at</span><input name="schedule_time" type="time" required value="${escapeHtml(state.teachDraft.schedule_time)}" /></label>
         <button class="run-button teach-submit" type="submit">Create Draft</button>
       </form>
     </section>
@@ -342,10 +348,23 @@ function renderWorkflows() {
     state.selectedWorkflow = event.target.value;
     renderWorkflows();
   });
-  document.querySelector("#teach-workflow-form")?.addEventListener("submit", teachWorkflow);
+  const teachForm = document.querySelector("#teach-workflow-form");
+  teachForm?.addEventListener("input", captureTeachDraft);
+  teachForm?.addEventListener("submit", teachWorkflow);
   document.querySelector("#run-workflow")?.addEventListener("click", () => executeSelectedWorkflow("/workflows/run"));
   document.querySelector("#test-workflow")?.addEventListener("click", () => executeSelectedWorkflow("/workflows/test"));
   document.querySelector("#approve-workflow")?.addEventListener("click", approveSelectedWorkflow);
+}
+
+function captureTeachDraft(event) {
+  const field = event.target;
+  if (!(field instanceof HTMLInputElement) || !(field.name in state.teachDraft)) return;
+  state.teachDraft[field.name] = field.value;
+}
+
+function isTeachFormActive() {
+  const form = document.querySelector("#teach-workflow-form");
+  return Boolean(form && form.contains(document.activeElement));
 }
 
 function renderTasks(snapshot) {
@@ -570,7 +589,8 @@ async function refreshAutomation({ render = true } = {}) {
     const workflowData = await workflowsResponse.json();
     const historyData = await historyResponse.json();
     state.automation = { workflows: workflowData.workflows, ...historyData };
-    if (render && ["overview", "workflows"].includes(currentRoute())) renderRoute();
+    const route = currentRoute();
+    if (render && ["overview", "workflows"].includes(route) && !(route === "workflows" && isTeachFormActive())) renderRoute();
   } catch {
     // The primary snapshot error surface remains authoritative for local availability.
   }
@@ -634,6 +654,7 @@ async function teachWorkflow(event) {
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error?.summary ?? `Teach request returned HTTP ${response.status}`);
     state.selectedWorkflow = payload.workflow.id;
+    state.teachDraft = { name: "", url: "", match: "", schedule_time: "08:00" };
     state.workflowNotice = "Draft created. Run its test, review the output, then approve the daily schedule.";
     await refreshAutomation({ render: false });
     renderWorkflows();
