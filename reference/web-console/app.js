@@ -1,5 +1,6 @@
 const ROUTES = {
   overview: { label: "Overview", eyebrow: "System overview" },
+  workflows: { label: "Workflows", eyebrow: "Automation engine" },
   agents: { label: "Agents", eyebrow: "Local registry" },
   tasks: { label: "Tasks", eyebrow: "Task operations" },
   evidence: { label: "Evidence", eyebrow: "Audit trail" },
@@ -10,6 +11,15 @@ const ROUTES = {
 
 const state = {
   snapshot: null,
+  automation: {
+    workflows: [],
+    history: [],
+    metrics: { running: 0, completed_today: 0, failed_today: 0, average_duration_ms: 0, last_execution: null },
+  },
+  selectedWorkflow: null,
+  running: false,
+  liveTimeline: [],
+  streamError: null,
   loading: true,
   error: null,
 };
@@ -46,6 +56,13 @@ function formatDate(value) {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(date);
+}
+
+function formatDuration(value) {
+  const milliseconds = Number(value);
+  if (!Number.isFinite(milliseconds)) return "Not available";
+  if (milliseconds < 1000) return `${milliseconds} ms`;
+  return `${(milliseconds / 1000).toFixed(2)} s`;
 }
 
 function statusBadge(value) {
@@ -153,6 +170,20 @@ function renderOverview(snapshot) {
       ${metricCard("Conformance", snapshot.metrics.conformance, "Latest runner report")}
     </section>
 
+    <section class="section-block" aria-labelledby="automation-metrics-title">
+      <div class="section-heading">
+        <div><p class="eyebrow">Automation engine</p><h2 id="automation-metrics-title">Live workflow operations</h2></div>
+        ${provenance({ kind: "DERIVED", source: "/workflows/history", explanation: "Calculated from local workflow history and current in-process executions." })}
+      </div>
+      <div class="metrics-grid automation-metrics">
+        ${automationMetric("Running workflows", state.automation.metrics.running, "Current local executions")}
+        ${automationMetric("Completed today", state.automation.metrics.completed_today, "Terminal local history")}
+        ${automationMetric("Failed today", state.automation.metrics.failed_today, "Terminal local history")}
+        ${automationMetric("Average duration", formatDuration(state.automation.metrics.average_duration_ms), "Persisted executions")}
+        ${automationMetric("Last execution", state.automation.metrics.last_execution ? formatDate(state.automation.metrics.last_execution) : "None", "Newest history record")}
+      </div>
+    </section>
+
     <section class="section-block" aria-labelledby="modules-title">
       <div class="section-heading">
         <div><p class="eyebrow">Reference modules</p><h2 id="modules-title">Operational surface</h2></div>
@@ -173,6 +204,17 @@ function renderOverview(snapshot) {
       <div class="provenance-note__icon" aria-hidden="true">i</div>
       <div><strong>Every operational value declares its origin</strong><p>REAL values are read from local artifacts. DERIVED values are summaries of those inputs. Historical records are never represented as AIP Core certification.</p></div>
     </aside>`;
+}
+
+function automationMetric(label, value, detail) {
+  return metricCard(label, {
+    value,
+    provenance: {
+      kind: "DERIVED",
+      source: "/workflows/history",
+      explanation: "Computed by the local Automation Service; no browser-side protocol decision is made.",
+    },
+  }, detail);
 }
 
 function metricCard(label, metric, detail) {
@@ -200,6 +242,72 @@ function renderAgents(snapshot) {
     <div class="collection-summary"><span>${snapshot.agents.length} records</span>${provenance(snapshot.metrics.agents.provenance)}</div>
     <section class="agent-grid" aria-label="Registered agents">${rows}</section>
     ${boundary("Registry data is read from reference declarations. The Console cannot add, edit, rank or invoke agents.")}`;
+}
+
+function renderWorkflows() {
+  const { workflows, history } = state.automation;
+  const selected = state.selectedWorkflow ?? workflows[0]?.id ?? "";
+  state.selectedWorkflow = selected || null;
+  const timeline = state.liveTimeline.length
+    ? `<ol class="workflow-timeline">${state.liveTimeline.map((event) => `
+        <li class="timeline-event timeline-event--${escapeHtml(event.event_type.replaceAll(".", "-"))}">
+          <span class="timeline-marker" aria-hidden="true"></span>
+          <div><strong>${escapeHtml(event.event_type)}</strong><span>${escapeHtml(event.agent_id ?? event.message?.sender ?? event.workflow_id ?? "Automation Engine")}</span></div>
+          <time datetime="${escapeHtml(event.recorded_at)}">${escapeHtml(formatDate(event.recorded_at))}</time>
+        </li>`).join("")}</ol>`
+    : emptyState("No active timeline", "Run a workflow to stream task.request, task.accepted and task.result events here.");
+  const logs = state.liveTimeline.length
+    ? state.liveTimeline.map((event) => `<div class="console-line"><time>${escapeHtml(new Date(event.recorded_at).toLocaleTimeString())}</time><span>${escapeHtml(event.event_type)}</span><code>${escapeHtml(event.message?.task_id ?? event.execution_id ?? "")}</code></div>`).join("")
+    : `<div class="console-line console-line--muted"><time>--:--</time><span>Waiting for a local workflow execution</span></div>`;
+  const historyRows = history.map((execution) => [
+    `<time datetime="${escapeHtml(execution.started_at)}">${escapeHtml(formatDate(execution.started_at))}</time>`,
+    escapeHtml(execution.workflow_name ?? execution.workflow_id),
+    statusBadge(execution.status),
+    escapeHtml(formatDuration(execution.duration_ms)),
+    escapeHtml(execution.result?.summary ?? execution.result?.code ?? "No result"),
+    provenance({ kind: "REAL", source: "reference/automation/data/history.json", explanation: "Persisted local workflow execution." }),
+  ]);
+
+  pageContent.innerHTML = `
+    ${pageHeader("workflows", "Run persisted workflows through real local AIP Core message lifecycles.", {
+      kind: "REAL",
+      source: "reference/automation/data/workflows.json",
+      explanation: "Workflow definitions loaded by the local Automation Service.",
+    })}
+    <section class="workflow-control-panel">
+      <div>
+        <label for="workflow-select">Workflow definition</label>
+        <select id="workflow-select" ${state.running ? "disabled" : ""}>${workflows.map((workflow) => `<option value="${escapeHtml(workflow.id)}" ${workflow.id === selected ? "selected" : ""}>${escapeHtml(workflow.name)} · ${workflow.steps.length} steps</option>`).join("")}</select>
+      </div>
+      <button class="run-button" id="run-workflow" type="button" ${state.running || !workflows.length ? "disabled" : ""}>${state.running ? "Running…" : "Run Workflow"}</button>
+      ${provenance({ kind: "REAL", source: "POST /workflows/run", explanation: "Execution uses the local Workflow Engine and AipCoreAdapter." })}
+    </section>
+    ${state.streamError ? `<div class="stream-error" role="alert">${escapeHtml(state.streamError)}</div>` : ""}
+    <section class="workflow-layout">
+      <article class="data-panel timeline-panel">
+        <div class="section-heading section-heading--compact"><div><p class="eyebrow">Live execution</p><h2>Timeline</h2></div>${provenance({ kind: "REAL", source: "POST /workflows/run NDJSON", explanation: "Events emitted while the local engine runs." })}</div>
+        ${timeline}
+      </article>
+      <article class="data-panel definitions-panel">
+        <div class="section-heading section-heading--compact"><div><p class="eyebrow">Definitions</p><h2>Sequential steps</h2></div>${provenance({ kind: "REAL", source: "reference/automation/data/workflows.json" })}</div>
+        ${workflows.map((workflow) => `<div class="workflow-definition ${workflow.id === selected ? "is-selected" : ""}"><strong>${escapeHtml(workflow.name)}</strong><code>${escapeHtml(workflow.id)}</code><div>${workflow.steps.map((step, index) => `<span><b>${index + 1}</b>${escapeHtml(step.agent)} · ${escapeHtml(step.capability)}</span>`).join("")}</div></div>`).join("")}
+      </article>
+    </section>
+    <section class="event-console" aria-label="Workflow event log">
+      <div class="event-console__header"><span>EVENT LOG</span><span>LOCAL · LIVE</span></div>
+      <div class="event-console__body" aria-live="polite">${logs}</div>
+    </section>
+    <section class="section-block" aria-labelledby="workflow-history-title">
+      <div class="section-heading"><div><p class="eyebrow">Durable local state</p><h2 id="workflow-history-title">Workflow history</h2></div>${provenance({ kind: "REAL", source: "reference/automation/data/history.json", explanation: "Stored locally and retained across server restarts." })}</div>
+      ${historyRows.length ? dataTable(["Date", "Workflow", "Status", "Duration", "Result", "Origin"], historyRows, "Workflow history") : emptyState("No workflow history", "Completed and failed runs will remain here after restart.")}
+    </section>
+    ${boundary("Automation runs locally, sequentially and without authentication or external services in Sprint 005.")}`;
+
+  document.querySelector("#workflow-select")?.addEventListener("change", (event) => {
+    state.selectedWorkflow = event.target.value;
+    renderWorkflows();
+  });
+  document.querySelector("#run-workflow")?.addEventListener("click", runSelectedWorkflow);
 }
 
 function renderTasks(snapshot) {
@@ -376,6 +484,7 @@ function renderRoute() {
     pageContent.innerHTML = errorPage(route);
     document.querySelector("#retry-load")?.addEventListener("click", loadSnapshot);
   } else if (route === "overview") renderOverview(state.snapshot);
+  else if (route === "workflows") renderWorkflows();
   else if (route === "agents") renderAgents(state.snapshot);
   else if (route === "tasks") renderTasks(state.snapshot);
   else if (route === "evidence") renderEvidence(state.snapshot);
@@ -391,13 +500,18 @@ async function loadSnapshot() {
   state.error = null;
   renderRoute();
   try {
-    const response = await fetch("/api/console/snapshot", {
-      method: "GET",
-      headers: { accept: "application/json" },
-      cache: "no-store",
-    });
-    if (!response.ok) throw new Error(`Local snapshot returned HTTP ${response.status}`);
-    state.snapshot = await response.json();
+    const [snapshotResponse, workflowsResponse, historyResponse] = await Promise.all([
+      fetch("/api/console/snapshot", { method: "GET", headers: { accept: "application/json" }, cache: "no-store" }),
+      fetch("/workflows", { method: "GET", headers: { accept: "application/json" }, cache: "no-store" }),
+      fetch("/workflows/history", { method: "GET", headers: { accept: "application/json" }, cache: "no-store" }),
+    ]);
+    if (!snapshotResponse.ok) throw new Error(`Local snapshot returned HTTP ${snapshotResponse.status}`);
+    if (!workflowsResponse.ok || !historyResponse.ok) throw new Error("Local automation data is unavailable");
+    state.snapshot = await snapshotResponse.json();
+    const workflowData = await workflowsResponse.json();
+    const historyData = await historyResponse.json();
+    state.automation = { workflows: workflowData.workflows, ...historyData };
+    state.selectedWorkflow ??= state.automation.workflows[0]?.id ?? null;
     updateChrome(state.snapshot);
   } catch (error) {
     state.error = error instanceof Error ? error.message : "Unknown local read error";
@@ -405,6 +519,69 @@ async function loadSnapshot() {
     state.loading = false;
     renderRoute();
   }
+}
+
+async function refreshAutomation({ render = true } = {}) {
+  if (state.running) return;
+  try {
+    const [workflowsResponse, historyResponse] = await Promise.all([
+      fetch("/workflows", { headers: { accept: "application/json" }, cache: "no-store" }),
+      fetch("/workflows/history", { headers: { accept: "application/json" }, cache: "no-store" }),
+    ]);
+    if (!workflowsResponse.ok || !historyResponse.ok) return;
+    const workflowData = await workflowsResponse.json();
+    const historyData = await historyResponse.json();
+    state.automation = { workflows: workflowData.workflows, ...historyData };
+    if (render && ["overview", "workflows"].includes(currentRoute())) renderRoute();
+  } catch {
+    // The primary snapshot error surface remains authoritative for local availability.
+  }
+}
+
+async function runSelectedWorkflow() {
+  if (state.running || !state.selectedWorkflow) return;
+  state.running = true;
+  state.liveTimeline = [];
+  state.streamError = null;
+  renderWorkflows();
+  try {
+    const response = await fetch("/workflows/run", {
+      method: "POST",
+      headers: { accept: "application/x-ndjson", "content-type": "application/json" },
+      body: JSON.stringify({ workflow_id: state.selectedWorkflow }),
+    });
+    if (!response.ok) {
+      const payload = await response.json();
+      throw new Error(payload.error?.summary ?? `Workflow returned HTTP ${response.status}`);
+    }
+    if (!response.body) throw new Error("Workflow stream is unavailable");
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      buffer += decoder.decode(value ?? new Uint8Array(), { stream: !done });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines) processWorkflowRecord(line);
+      if (done) break;
+    }
+    if (buffer.trim()) processWorkflowRecord(buffer);
+  } catch (error) {
+    state.streamError = error instanceof Error ? error.message : "Workflow execution failed";
+  } finally {
+    state.running = false;
+    await refreshAutomation({ render: false });
+    if (currentRoute() === "workflows") renderWorkflows();
+  }
+}
+
+function processWorkflowRecord(line) {
+  if (!line.trim()) return;
+  const record = JSON.parse(line);
+  if (record.type === "event") state.liveTimeline.push(record.event);
+  else if (record.type === "error") state.streamError = record.error?.summary ?? "Workflow stream failed";
+  if (currentRoute() === "workflows") renderWorkflows();
 }
 
 menuButton.addEventListener("click", () => {
@@ -417,3 +594,4 @@ window.addEventListener("keydown", (event) => { if (event.key === "Escape") clos
 
 renderRoute();
 loadSnapshot();
+setInterval(() => refreshAutomation(), 5000);
