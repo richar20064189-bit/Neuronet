@@ -2,24 +2,30 @@ import { randomUUID } from "node:crypto";
 import { AipCoreAdapter } from "../aip/aip-core-adapter.mjs";
 import { sanitize } from "../aip/sanitize.mjs";
 import { referenceAgents } from "../kernel/reference-agents.mjs";
+import { AutomationToolInvoker, webReaderAgent } from "./automation-tool-invoker.mjs";
+import { SafeWebReader } from "./web-reader.mjs";
 import { AutomationError } from "./workflow-store.mjs";
 
 export class WorkflowEngine {
   constructor({
     store,
-    agents = referenceAgents,
+    agents = [...referenceAgents, webReaderAgent],
     idFactory = randomUUID,
     clock = () => new Date().toISOString(),
     adapterFactory,
+    webReader = new SafeWebReader(),
   }) {
     this.store = store;
     this.agents = structuredClone(agents);
     this.idFactory = idFactory;
     this.clock = clock;
-    this.adapterFactory = adapterFactory ?? ((agent) => new AipCoreAdapter({ agents: [agent] }));
+    this.adapterFactory = adapterFactory ?? ((agent, step) => new AipCoreAdapter({
+      agents: [agent],
+      ...(step.action ? { invocation: new AutomationToolInvoker({ step, webReader }) } : {}),
+    }));
   }
 
-  async execute(workflowId, { onEvent = () => {} } = {}) {
+  async execute(workflowId, { onEvent = () => {}, trigger = "manual" } = {}) {
     const workflow = await this.store.getWorkflow(workflowId);
     if (!workflow) throw new AutomationError("workflow_not_found", `Workflow ${workflowId} was not found`);
 
@@ -31,6 +37,7 @@ export class WorkflowEngine {
       correlation_id: correlationId,
       workflow_id: workflow.id,
       workflow_name: workflow.name,
+      trigger,
       started_at: startedAt,
       completed_at: null,
       duration_ms: null,
@@ -79,7 +86,7 @@ export class WorkflowEngine {
         execution.messages.push(request);
         await emit("task.request", { step: index + 1, message: request });
 
-        const adapter = this.adapterFactory(structuredClone(agent));
+        const adapter = this.adapterFactory(structuredClone(agent), structuredClone(step));
         const responses = await adapter.handle(request);
         if (!Array.isArray(responses) || responses.length === 0) {
           throw new AutomationError("invalid_aip_response", `Step ${index + 1} returned no AIP response`);
@@ -100,6 +107,8 @@ export class WorkflowEngine {
         stepRecord.task_id = accepted.task_id;
         stepRecord.status = terminal.message_type === "task.result" ? "completed" : "failed";
         stepRecord.result = sanitize(terminal.payload);
+        const toolOutput = adapter.invocation?.outputFor?.(stepRecord.task_id);
+        if (toolOutput) stepRecord.output = sanitize(toolOutput);
         execution.evidence.push(...await adapter.evidence.listByCorrelation(correlationId));
         await this.store.putExecution(execution);
 
@@ -144,6 +153,9 @@ export class WorkflowEngine {
   }
 
   #taskRequest({ workflow, step, agent, correlationId, index }) {
+    const goal = step.action?.type === "web.read"
+      ? `Read ${step.action.url}${step.action.match ? ` and find “${step.action.match}”` : ""}`
+      : `Execute ${workflow.name} step ${index + 1} with ${agent.name}`;
     return {
       aip_version: "aip/0.1",
       message_id: this.idFactory(),
@@ -153,7 +165,7 @@ export class WorkflowEngine {
       sender: `workflow:${workflow.id}`,
       recipient: agent.agent_id,
       payload: {
-        goal: `Execute ${workflow.name} step ${index + 1} with ${agent.name}`,
+        goal,
         requested_capability: step.capability,
         input_references: [],
       },

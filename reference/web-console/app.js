@@ -20,6 +20,14 @@ const state = {
   running: false,
   liveTimeline: [],
   streamError: null,
+  workflowNotice: null,
+  lastExecution: null,
+  teachDraft: {
+    name: "",
+    url: "",
+    match: "",
+    schedule_time: "08:00",
+  },
   loading: true,
   error: null,
 };
@@ -147,7 +155,7 @@ function renderOverview(snapshot) {
     : `<div class="empty-state empty-state--inline"><span class="empty-glyph" aria-hidden="true">00</span><div><h3>No events stored</h3><p>The local evidence source is readable and currently empty.</p></div></div>`;
 
   pageContent.innerHTML = `
-    ${pageHeader("overview", "Live local visibility with explicit provenance and no external services.", snapshot.system.provenance)}
+    ${pageHeader("overview", "Local operational visibility with explicit provenance and controlled web reads.", snapshot.system.provenance)}
 
     <section class="release-banner" aria-labelledby="release-title">
       <div class="release-copy">
@@ -248,6 +256,12 @@ function renderWorkflows() {
   const { workflows, history } = state.automation;
   const selected = state.selectedWorkflow ?? workflows[0]?.id ?? "";
   state.selectedWorkflow = selected || null;
+  const selectedDefinition = workflows.find((workflow) => workflow.id === selected) ?? null;
+  const hasPassedTest = history.some((execution) => execution.workflow_id === selected && execution.trigger === "test" && execution.status === "completed");
+  const latestExecution = state.lastExecution?.workflow_id === selected
+    ? state.lastExecution
+    : history.find((execution) => execution.workflow_id === selected);
+  const latestOutput = latestExecution?.steps?.findLast((step) => step.output)?.output;
   const timeline = state.liveTimeline.length
     ? `<ol class="workflow-timeline">${state.liveTimeline.map((event) => `
         <li class="timeline-event timeline-event--${escapeHtml(event.event_type.replaceAll(".", "-"))}">
@@ -274,13 +288,33 @@ function renderWorkflows() {
       source: "reference/automation/data/workflows.json",
       explanation: "Workflow definitions loaded by the local Automation Service.",
     })}
+    <section class="teach-panel" aria-labelledby="teach-title">
+      <div class="teach-panel__intro">
+        <p class="eyebrow">Teach NeuroNet</p>
+        <h2 id="teach-title">Show the daily web task</h2>
+        <p>Describe what to watch once. NeuroNet creates a draft, runs a real test and only schedules it after your approval.</p>
+        ${provenance({ kind: "REAL", source: "POST /workflows/teach", explanation: "Creates a persisted local draft; no task is activated silently." })}
+      </div>
+      <form id="teach-workflow-form" class="teach-form">
+        <label><span>Process name</span><input name="name" required maxlength="100" value="${escapeHtml(state.teachDraft.name)}" placeholder="Daily competitor price check" /></label>
+        <label class="teach-form__wide"><span>Public HTTPS page</span><input name="url" type="url" required value="${escapeHtml(state.teachDraft.url)}" placeholder="https://example.com/pricing" /></label>
+        <label><span>Text to monitor</span><input name="match" maxlength="200" value="${escapeHtml(state.teachDraft.match)}" placeholder="Out of stock" /></label>
+        <label><span>Run every day at</span><input name="schedule_time" type="time" required value="${escapeHtml(state.teachDraft.schedule_time)}" /></label>
+        <button class="run-button teach-submit" type="submit">Create Draft</button>
+      </form>
+    </section>
+    ${state.workflowNotice ? `<div class="workflow-notice" role="status">${escapeHtml(state.workflowNotice)}</div>` : ""}
     <section class="workflow-control-panel">
       <div>
         <label for="workflow-select">Workflow definition</label>
         <select id="workflow-select" ${state.running ? "disabled" : ""}>${workflows.map((workflow) => `<option value="${escapeHtml(workflow.id)}" ${workflow.id === selected ? "selected" : ""}>${escapeHtml(workflow.name)} · ${workflow.steps.length} steps</option>`).join("")}</select>
       </div>
-      <button class="run-button" id="run-workflow" type="button" ${state.running || !workflows.length ? "disabled" : ""}>${state.running ? "Running…" : "Run Workflow"}</button>
-      ${provenance({ kind: "REAL", source: "POST /workflows/run", explanation: "Execution uses the local Workflow Engine and AipCoreAdapter." })}
+      <div class="workflow-actions">
+        ${selectedDefinition?.status === "draft"
+          ? `<button class="run-button" id="test-workflow" type="button" ${state.running ? "disabled" : ""}>${state.running ? "Testing…" : "Test Draft"}</button><button class="secondary-button" id="approve-workflow" type="button" ${state.running || !hasPassedTest ? "disabled" : ""}>Approve & Schedule</button>`
+          : `<button class="run-button" id="run-workflow" type="button" ${state.running || !workflows.length ? "disabled" : ""}>${state.running ? "Running…" : "Run Workflow"}</button>`}
+      </div>
+      ${provenance({ kind: "REAL", source: selectedDefinition?.status === "draft" ? "POST /workflows/test" : "POST /workflows/run", explanation: "Execution uses the local Workflow Engine and AipCoreAdapter." })}
     </section>
     ${state.streamError ? `<div class="stream-error" role="alert">${escapeHtml(state.streamError)}</div>` : ""}
     <section class="workflow-layout">
@@ -290,9 +324,16 @@ function renderWorkflows() {
       </article>
       <article class="data-panel definitions-panel">
         <div class="section-heading section-heading--compact"><div><p class="eyebrow">Definitions</p><h2>Sequential steps</h2></div>${provenance({ kind: "REAL", source: "reference/automation/data/workflows.json" })}</div>
-        ${workflows.map((workflow) => `<div class="workflow-definition ${workflow.id === selected ? "is-selected" : ""}"><strong>${escapeHtml(workflow.name)}</strong><code>${escapeHtml(workflow.id)}</code><div>${workflow.steps.map((step, index) => `<span><b>${index + 1}</b>${escapeHtml(step.agent)} · ${escapeHtml(step.capability)}</span>`).join("")}</div></div>`).join("")}
+        ${workflows.map((workflow) => `<div class="workflow-definition ${workflow.id === selected ? "is-selected" : ""}"><div class="workflow-definition__title"><strong>${escapeHtml(workflow.name)}</strong>${statusBadge(workflow.status)}</div><code>${escapeHtml(workflow.id)}</code>${workflow.schedule ? `<small>Daily ${escapeHtml(workflow.schedule.time)} · ${escapeHtml(workflow.schedule.timezone)}</small>` : ""}<div>${workflow.steps.map((step, index) => `<span><b>${index + 1}</b>${escapeHtml(step.agent)} · ${escapeHtml(step.capability)}</span>`).join("")}</div></div>`).join("")}
       </article>
     </section>
+    ${latestOutput ? `<section class="web-result" aria-labelledby="web-result-title">
+      <div><p class="eyebrow">Latest verified output</p><h2 id="web-result-title">${escapeHtml(latestOutput.title)}</h2><a href="${escapeHtml(latestOutput.url)}" target="_blank" rel="noreferrer">${escapeHtml(latestOutput.url)}</a></div>
+      <div class="web-result__status">${latestOutput.match ? statusBadge(latestOutput.match_found ? "found" : "not found") : statusBadge("captured")}<strong>${latestOutput.occurrences ?? "—"}</strong><span>occurrences</span></div>
+      <p>${escapeHtml(latestOutput.excerpt)}</p>
+      <code>SHA-256 ${escapeHtml(latestOutput.content_sha256)}</code>
+      ${provenance({ kind: "REAL", source: "workflow execution history", explanation: "Output captured by the local Web Reader agent." })}
+    </section>` : ""}
     <section class="event-console" aria-label="Workflow event log">
       <div class="event-console__header"><span>EVENT LOG</span><span>LOCAL · LIVE</span></div>
       <div class="event-console__body" aria-live="polite">${logs}</div>
@@ -301,13 +342,29 @@ function renderWorkflows() {
       <div class="section-heading"><div><p class="eyebrow">Durable local state</p><h2 id="workflow-history-title">Workflow history</h2></div>${provenance({ kind: "REAL", source: "reference/automation/data/history.json", explanation: "Stored locally and retained across server restarts." })}</div>
       ${historyRows.length ? dataTable(["Date", "Workflow", "Status", "Duration", "Result", "Origin"], historyRows, "Workflow history") : emptyState("No workflow history", "Completed and failed runs will remain here after restart.")}
     </section>
-    ${boundary("Automation runs locally, sequentially and without authentication or external services in Sprint 005.")}`;
+    ${boundary("Automation runs locally and sequentially. Taught web workflows may read only the explicitly approved public HTTPS page; login, clicks, CAPTCHA and MFA remain disabled.")}`;
 
   document.querySelector("#workflow-select")?.addEventListener("change", (event) => {
     state.selectedWorkflow = event.target.value;
     renderWorkflows();
   });
-  document.querySelector("#run-workflow")?.addEventListener("click", runSelectedWorkflow);
+  const teachForm = document.querySelector("#teach-workflow-form");
+  teachForm?.addEventListener("input", captureTeachDraft);
+  teachForm?.addEventListener("submit", teachWorkflow);
+  document.querySelector("#run-workflow")?.addEventListener("click", () => executeSelectedWorkflow("/workflows/run"));
+  document.querySelector("#test-workflow")?.addEventListener("click", () => executeSelectedWorkflow("/workflows/test"));
+  document.querySelector("#approve-workflow")?.addEventListener("click", approveSelectedWorkflow);
+}
+
+function captureTeachDraft(event) {
+  const field = event.target;
+  if (!(field instanceof HTMLInputElement) || !(field.name in state.teachDraft)) return;
+  state.teachDraft[field.name] = field.value;
+}
+
+function isTeachFormActive() {
+  const form = document.querySelector("#teach-workflow-form");
+  return Boolean(form && form.contains(document.activeElement));
 }
 
 function renderTasks(snapshot) {
@@ -532,20 +589,21 @@ async function refreshAutomation({ render = true } = {}) {
     const workflowData = await workflowsResponse.json();
     const historyData = await historyResponse.json();
     state.automation = { workflows: workflowData.workflows, ...historyData };
-    if (render && ["overview", "workflows"].includes(currentRoute())) renderRoute();
+    const route = currentRoute();
+    if (render && ["overview", "workflows"].includes(route) && !(route === "workflows" && isTeachFormActive())) renderRoute();
   } catch {
     // The primary snapshot error surface remains authoritative for local availability.
   }
 }
 
-async function runSelectedWorkflow() {
+async function executeSelectedWorkflow(endpoint) {
   if (state.running || !state.selectedWorkflow) return;
   state.running = true;
   state.liveTimeline = [];
   state.streamError = null;
   renderWorkflows();
   try {
-    const response = await fetch("/workflows/run", {
+    const response = await fetch(endpoint, {
       method: "POST",
       headers: { accept: "application/x-ndjson", "content-type": "application/json" },
       body: JSON.stringify({ workflow_id: state.selectedWorkflow }),
@@ -576,11 +634,63 @@ async function runSelectedWorkflow() {
   }
 }
 
+async function teachWorkflow(event) {
+  event.preventDefault();
+  const form = new FormData(event.currentTarget);
+  state.workflowNotice = null;
+  state.streamError = null;
+  try {
+    const response = await fetch("/workflows/teach", {
+      method: "POST",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify({
+        name: form.get("name"),
+        url: form.get("url"),
+        match: form.get("match"),
+        schedule_time: form.get("schedule_time"),
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      }),
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error?.summary ?? `Teach request returned HTTP ${response.status}`);
+    state.selectedWorkflow = payload.workflow.id;
+    state.teachDraft = { name: "", url: "", match: "", schedule_time: "08:00" };
+    state.workflowNotice = "Draft created. Run its test, review the output, then approve the daily schedule.";
+    await refreshAutomation({ render: false });
+    renderWorkflows();
+  } catch (error) {
+    state.streamError = error instanceof Error ? error.message : "Workflow draft could not be created";
+    renderWorkflows();
+  }
+}
+
+async function approveSelectedWorkflow() {
+  if (!state.selectedWorkflow || state.running) return;
+  try {
+    const response = await fetch("/workflows/approve", {
+      method: "POST",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify({ workflow_id: state.selectedWorkflow }),
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error?.summary ?? `Approval returned HTTP ${response.status}`);
+    state.workflowNotice = "Workflow approved. The local scheduler will run it once per day at the configured time.";
+    await refreshAutomation({ render: false });
+  } catch (error) {
+    state.streamError = error instanceof Error ? error.message : "Workflow could not be approved";
+  }
+  renderWorkflows();
+}
+
 function processWorkflowRecord(line) {
   if (!line.trim()) return;
   const record = JSON.parse(line);
   if (record.type === "event") state.liveTimeline.push(record.event);
   else if (record.type === "error") state.streamError = record.error?.summary ?? "Workflow stream failed";
+  else if (record.type === "complete") {
+    state.lastExecution = record.execution;
+    state.workflowNotice = record.execution.status === "completed" ? "Execution completed. Review the verified output below." : "Execution failed; review the timeline before approval.";
+  }
   if (currentRoute() === "workflows") renderWorkflows();
 }
 

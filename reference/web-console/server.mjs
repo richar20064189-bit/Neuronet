@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createDefaultAutomationService } from "../automation/automation-service.mjs";
+import { WorkflowScheduler } from "../automation/workflow-scheduler.mjs";
 import { loadLocalConsoleSnapshot } from "./src/application/local-console-snapshot.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -57,6 +58,21 @@ function writeStreamRecord(response, record) {
   response.write(`${JSON.stringify(record)}\n`);
 }
 
+async function streamExecution(response, execute) {
+  response.writeHead(200, {
+    "content-type": "application/x-ndjson; charset=utf-8",
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+  });
+  try {
+    const execution = await execute((event) => writeStreamRecord(response, { type: "event", event }));
+    writeStreamRecord(response, { type: "complete", execution });
+  } catch (error) {
+    writeStreamRecord(response, { type: "error", error: automationError(error) });
+  }
+  response.end();
+}
+
 export function createConsoleServer({
   snapshotLoader = loadLocalConsoleSnapshot,
   automationService = createDefaultAutomationService(),
@@ -64,6 +80,47 @@ export function createConsoleServer({
   return createServer(async (request, response) => {
     try {
       const url = new URL(request.url, "http://localhost");
+
+      if (url.pathname === "/workflows/teach") {
+        if (request.method !== "POST") {
+          response.setHeader("allow", "POST");
+          return sendJson(response, 405, { error: "Method not allowed" });
+        }
+        try {
+          const workflow = await automationService.teach(await readJsonBody(request));
+          return sendJson(response, 201, { workflow });
+        } catch (error) {
+          const status = error?.code === "request_too_large" ? 413 : ["invalid_json", "invalid_teach_request", "invalid_web_url", "blocked_web_destination", "invalid_workflow"].includes(error?.code) ? 400 : 500;
+          return sendJson(response, status, { error: automationError(error) });
+        }
+      }
+
+      if (url.pathname === "/workflows/test") {
+        if (request.method !== "POST") {
+          response.setHeader("allow", "POST");
+          return sendJson(response, 405, { error: "Method not allowed" });
+        }
+        let body;
+        try { body = await readJsonBody(request); } catch (error) { return sendJson(response, 400, { error: automationError(error) }); }
+        const workflow = typeof body.workflow_id === "string" ? await automationService.getWorkflow(body.workflow_id) : null;
+        if (!workflow) return sendJson(response, 404, { error: { code: "workflow_not_found", summary: "Workflow was not found" } });
+        return streamExecution(response, (onEvent) => automationService.test(workflow.id, { onEvent }));
+      }
+
+      if (url.pathname === "/workflows/approve") {
+        if (request.method !== "POST") {
+          response.setHeader("allow", "POST");
+          return sendJson(response, 405, { error: "Method not allowed" });
+        }
+        try {
+          const body = await readJsonBody(request);
+          const workflow = await automationService.approve(body.workflow_id);
+          return sendJson(response, 200, { workflow });
+        } catch (error) {
+          const status = error?.code === "workflow_not_found" ? 404 : 409;
+          return sendJson(response, status, { error: automationError(error) });
+        }
+      }
 
       if (url.pathname === "/workflows/run") {
         if (request.method !== "POST") {
@@ -84,20 +141,7 @@ export function createConsoleServer({
           return sendJson(response, 404, { error: { code: "workflow_not_found", summary: `Workflow ${body.workflow_id} was not found` } });
         }
 
-        response.writeHead(200, {
-          "content-type": "application/x-ndjson; charset=utf-8",
-          "cache-control": "no-store",
-          "x-content-type-options": "nosniff",
-        });
-        try {
-          const execution = await automationService.run(workflow.id, {
-            onEvent: (event) => writeStreamRecord(response, { type: "event", event }),
-          });
-          writeStreamRecord(response, { type: "complete", execution });
-        } catch (error) {
-          writeStreamRecord(response, { type: "error", error: automationError(error) });
-        }
-        return response.end();
+        return streamExecution(response, (onEvent) => automationService.run(workflow.id, { onEvent }));
       }
 
       if (url.pathname === "/api/console/snapshot") {
@@ -157,12 +201,16 @@ export async function startConsoleServer({
   logger = console.log,
   snapshotLoader = loadLocalConsoleSnapshot,
   automationService = createDefaultAutomationService(),
+  scheduler,
 } = {}) {
   const server = createConsoleServer({ snapshotLoader, automationService });
+  const activeScheduler = scheduler ?? new WorkflowScheduler({ service: automationService });
   await new Promise((resolve, reject) => {
     server.once("error", reject);
     server.listen(port, host, resolve);
   });
+  activeScheduler.start();
+  server.once("close", () => activeScheduler.stop());
   const address = server.address();
   const actualPort = typeof address === "object" && address ? address.port : port;
   logger(startupMessage(actualPort));
