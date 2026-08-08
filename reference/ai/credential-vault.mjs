@@ -3,8 +3,18 @@ import { getProvider, listProviders, providerPriority } from "./provider-catalog
 export class InMemoryAiCredentialVault {
   #configurations = new Map();
 
-  constructor({ environment = process.env } = {}) {
+  constructor({ environment = process.env, persistentStore = null } = {}) {
+    this.persistentStore = persistentStore;
     for (const provider of listProviders()) {
+      const persisted = persistentStore?.load(provider.id);
+      if (persisted) {
+        this.#configurations.set(provider.id, Object.freeze({
+          provider: provider.id,
+          api_key: normalizeSecret(persisted.api_key),
+          model: normalizeModel(persisted.model || provider.default_model),
+          source: "macos_keychain",
+        }));
+      }
       const apiKey = environment?.[provider.credential_env];
       if (typeof apiKey === "string" && apiKey.trim()) {
         this.#configurations.set(provider.id, Object.freeze({
@@ -20,12 +30,16 @@ export class InMemoryAiCredentialVault {
   configure({ provider, api_key: apiKey, model }) {
     const definition = getProvider(provider);
     if (!definition) throw aiConfigError("unsupported_ai_provider", "The selected AI provider is not supported");
-    const configuration = Object.freeze({
+    let configuration = Object.freeze({
       provider: definition.id,
       api_key: normalizeSecret(apiKey),
       model: normalizeModel(model || definition.default_model),
       source: "session",
     });
+    if (this.persistentStore) {
+      this.persistentStore.save(definition.id, configuration);
+      configuration = Object.freeze({ ...configuration, source: "macos_keychain" });
+    }
     this.#configurations.set(definition.id, configuration);
     return this.publicConfiguration(configuration);
   }
@@ -33,6 +47,7 @@ export class InMemoryAiCredentialVault {
   remove(provider) {
     const definition = getProvider(provider);
     if (!definition) throw aiConfigError("unsupported_ai_provider", "The selected AI provider is not supported");
+    this.persistentStore?.remove(definition.id);
     this.#configurations.delete(definition.id);
     return this.status();
   }
@@ -77,7 +92,7 @@ export class InMemoryAiCredentialVault {
     });
     return {
       status: providers.some((provider) => provider.configured) ? "ready" : "not_configured",
-      persistence: "memory_only",
+      persistence: this.persistentStore ? "macos_keychain" : "memory_only",
       providers,
     };
   }

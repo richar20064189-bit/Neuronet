@@ -42,7 +42,7 @@ test("Console UI exposes cloud AI settings and same-origin workflow generation",
     readFile(new URL("../../reference/web-console/app.js", import.meta.url), "utf8"),
     readFile(new URL("../../reference/web-console/styles.css", import.meta.url), "utf8"),
   ]);
-  for (const phrase of ["NeuroNet AI Copilot", "Generate AI Draft", "Free AI providers", "Connect Provider", "memory for this session only"]) assert.match(`${html}\n${script}`, new RegExp(phrase));
+  for (const phrase of ["NeuroNet AI Copilot", "Generate AI Draft", "Free AI providers", "Connect Provider", "macOS Keychain"]) assert.match(`${html}\n${script}`, new RegExp(phrase));
   for (const endpoint of ["/ai/status", "/ai/configure", "/ai/workflows/draft"]) assert.match(script, new RegExp(endpoint.replaceAll("/", "\\/")));
   assert.match(styles, /\.ai-copilot-panel/);
   assert.match(styles, /\.ai-provider-grid/);

@@ -32,7 +32,7 @@ La estructura futura del repositorio, sus límites, responsables y reglas de cre
 
 La consola puede convertir una instrucción en un borrador de workflow mediante proveedores de IA cloud. La integración es neutral respecto al proveedor y admite OpenRouter, Groq, Cerebras, Gemini, Mistral y GitHub Models. No instala modelos de IA en la computadora.
 
-Ejecuta `npm start`, abre `http://localhost:3000`, configura una clave en **Settings** y crea la propuesta desde **Workflows**. Las claves introducidas en la interfaz viven únicamente en la memoria del servidor hasta que se detenga el proceso; no se guardan en el navegador, workflows, historial ni evidencia. También pueden proporcionarse al iniciar el servidor mediante `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `CEREBRAS_API_KEY`, `GEMINI_API_KEY`, `MISTRAL_API_KEY` o `GITHUB_MODELS_TOKEN`.
+Ejecuta `npm start`, abre `http://localhost:3000`, configura una clave en **Settings** y crea la propuesta desde **Workflows**. En macOS, las claves introducidas en la interfaz se protegen en el Llavero del sistema y permanecen disponibles después de reiniciar NeuroNet; nunca se escriben en el navegador, repositorio, workflows, historial ni evidencia. En otros sistemas permanecen solamente en memoria. También pueden proporcionarse al iniciar el servidor mediante `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `CEREBRAS_API_KEY`, `GEMINI_API_KEY`, `MISTRAL_API_KEY` o `GITHUB_MODELS_TOKEN`.
 
 La IA solo propone pasos compatibles con los agentes existentes. Todo borrador debe superar una ejecución de prueba y recibir aprobación humana antes de activarse o programarse.
 

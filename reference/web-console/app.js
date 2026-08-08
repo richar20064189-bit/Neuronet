@@ -564,6 +564,7 @@ function reportMetric(label, value, source) {
 }
 
 function renderSettings() {
+  const credentialsPersist = state.ai.persistence === "macos_keychain";
   const selectedProvider = state.ai.providers.find((provider) => provider.id === state.aiConfigDraft.provider) ?? state.ai.providers[0];
   if (selectedProvider && !state.aiConfigDraft.provider) state.aiConfigDraft.provider = selectedProvider.id;
   const providerOptions = state.ai.providers.map((provider) => `<option value="${escapeHtml(provider.id)}" ${provider.id === state.aiConfigDraft.provider ? "selected" : ""}>${escapeHtml(provider.label)}</option>`).join("");
@@ -577,21 +578,21 @@ function renderSettings() {
     ${pageHeader("settings", "Configure free cloud AI providers for the Workflow Copilot.", {
       kind: "REAL",
       source: "GET /ai/status",
-      explanation: "Reports server-memory credential presence without returning any secret.",
+      explanation: "Reports credential presence and storage mode without returning any secret.",
     })}
     <section class="ai-settings-panel">
       <div class="section-heading"><div><p class="eyebrow">Cloud intelligence</p><h2>Free AI providers</h2></div>${statusBadge(state.ai.status === "ready" ? "ready" : "not configured")}</div>
-      <p class="ai-settings-copy">Connect one or more providers. Keys stay only in this running server process and are never written to workflow history, evidence or browser storage.</p>
+      <p class="ai-settings-copy">Connect one or more providers. ${credentialsPersist ? "Keys are protected by macOS Keychain and remain available after NeuroNet restarts." : "Keys stay only in this running server process."} They are never written to workflow history, evidence or browser storage.</p>
       <form id="ai-config-form" class="ai-config-form">
         <label><span>Provider</span><select name="provider" ${state.aiBusy ? "disabled" : ""}>${providerOptions}</select></label>
         <label><span>Model</span><input name="model" required maxlength="160" value="${escapeHtml(state.aiConfigDraft.model || selectedProvider?.default_model || "")}" /></label>
-        <label class="ai-config-form__key"><span>API key</span><input name="api_key" type="password" required maxlength="8192" autocomplete="off" placeholder="Stored in memory for this session only" /></label>
+        <label class="ai-config-form__key"><span>API key</span><input name="api_key" type="password" required maxlength="8192" autocomplete="off" placeholder="${credentialsPersist ? "Protected by macOS Keychain" : "Stored in memory for this session only"}" /></label>
         <button class="run-button" type="submit" ${state.aiBusy ? "disabled" : ""}>${state.aiBusy ? "Connecting…" : "Connect Provider"}</button>
       </form>
       ${state.aiNotice ? `<div class="ai-notice" role="status">${escapeHtml(state.aiNotice)}</div>` : ""}
       <div class="ai-provider-grid">${providerCards}</div>
     </section>
-    ${boundary("Cloud AI only proposes validated drafts. Credentials are session-only, free tiers can change, and no provider may bypass workflow testing or human approval.")}`;
+    ${boundary(`Cloud AI only proposes validated drafts. Credentials use ${credentialsPersist ? "macOS Keychain" : "session memory"}, free tiers can change, and no provider may bypass workflow testing or human approval.`)}`;
 
   const configForm = document.querySelector("#ai-config-form");
   configForm?.addEventListener("input", captureAiConfiguration);
@@ -895,7 +896,7 @@ async function configureAiProvider(event) {
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error?.summary ?? `AI configuration returned HTTP ${response.status}`);
     state.ai = payload.status;
-    state.aiNotice = `${payload.configuration.label} is connected for this server session.`;
+    state.aiNotice = `${payload.configuration.label} is connected${payload.configuration.credential_source === "macos_keychain" ? " and protected by macOS Keychain" : " for this server session"}.`;
   } catch (error) {
     state.aiNotice = error instanceof Error ? error.message : "AI provider could not be configured";
   } finally {
@@ -917,7 +918,7 @@ async function disconnectAiProvider(provider) {
     if (!response.ok) throw new Error(payload.error?.summary ?? `AI disconnect returned HTTP ${response.status}`);
     state.ai = payload;
     if (state.aiProvider === provider) state.aiProvider = "auto";
-    state.aiNotice = "Provider key removed from server memory.";
+    state.aiNotice = "Provider key removed from NeuroNet credential storage.";
   } catch (error) {
     state.aiNotice = error instanceof Error ? error.message : "AI provider could not be disconnected";
   } finally {

@@ -6,6 +6,8 @@ import { createDefaultAutomationService } from "../automation/automation-service
 import { WorkflowScheduler } from "../automation/workflow-scheduler.mjs";
 import { TaskLearningService } from "../automation/browser/task-learning-service.mjs";
 import { AiWorkflowCopilot } from "../ai/ai-workflow-copilot.mjs";
+import { InMemoryAiCredentialVault } from "../ai/credential-vault.mjs";
+import { createMacOsKeychainCredentialStore } from "../ai/macos-keychain-credential-store.mjs";
 import { loadLocalConsoleSnapshot } from "./src/application/local-console-snapshot.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -292,10 +294,16 @@ export async function startConsoleServer({
   automationService = createDefaultAutomationService(),
   learningService,
   aiCopilot,
+  persistAiCredentials = false,
   scheduler,
 } = {}) {
   const activeLearningService = learningService ?? new TaskLearningService({ automationService });
-  const activeAiCopilot = aiCopilot ?? new AiWorkflowCopilot({ automationService });
+  const activeAiCopilot = aiCopilot ?? new AiWorkflowCopilot({
+    automationService,
+    vault: new InMemoryAiCredentialVault({
+      persistentStore: persistAiCredentials ? createMacOsKeychainCredentialStore() : null,
+    }),
+  });
   const server = createConsoleServer({ snapshotLoader, automationService, learningService: activeLearningService, aiCopilot: activeAiCopilot });
   const activeScheduler = scheduler ?? new WorkflowScheduler({ service: automationService });
   await new Promise((resolve, reject) => {
@@ -314,4 +322,4 @@ export async function startConsoleServer({
 }
 
 const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-if (isDirectRun) await startConsoleServer();
+if (isDirectRun) await startConsoleServer({ persistAiCredentials: true });
