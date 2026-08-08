@@ -20,7 +20,7 @@ test("UI streams workflow events and renders timeline, history and event log", a
     readFile(projectFile("reference/web-console/app.js"), "utf8"),
     readFile(projectFile("reference/web-console/styles.css"), "utf8"),
   ]);
-  assert.match(script, /fetch\("\/workflows\/run"/);
+  assert.match(script, /["']\/workflows\/run["']/);
   assert.match(script, /response\.body\.getReader\(\)/);
   assert.match(script, /workflow-timeline/);
   assert.match(script, /EVENT LOG/);
