@@ -30,7 +30,6 @@ export class MacOsKeychainCredentialStore {
   save(provider, configuration) {
     if (!this.available) throw credentialStoreError("Persistent AI credentials require macOS Keychain");
     const payload = JSON.stringify({ api_key: configuration.api_key, model: configuration.model });
-    const input = `${payload}\n${payload}\n`;
     try {
       this.runner([
         "add-generic-password",
@@ -38,8 +37,8 @@ export class MacOsKeychainCredentialStore {
         "-s", this.service,
         "-a", provider,
         "-l", `NeuroNet AI — ${provider}`,
-        "-w",
-      ], { input });
+        "-X", Buffer.from(payload, "utf8").toString("hex"),
+      ]);
     } catch {
       throw credentialStoreError("AI credentials could not be saved in macOS Keychain");
     }
@@ -60,11 +59,10 @@ export function createMacOsKeychainCredentialStore(options = {}) {
   return store.available ? store : null;
 }
 
-function runSecurity(args, options = {}) {
+function runSecurity(args) {
   return execFileSync(SECURITY_PATH, args, {
     encoding: "utf8",
-    stdio: [options.input ? "pipe" : "ignore", "pipe", "pipe"],
-    ...(options.input ? { input: options.input } : {}),
+    stdio: ["ignore", "pipe", "pipe"],
   });
 }
 
