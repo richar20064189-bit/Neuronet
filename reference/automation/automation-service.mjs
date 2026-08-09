@@ -77,6 +77,28 @@ export class AutomationService {
     });
   }
 
+  async createAiDraft({ name, summary, steps, schedule, assumptions = [], risks = [], provider, model, generated_at: generatedAt, instruction_sha256: instructionSha256, id_suffix: idSuffix }) {
+    const title = required(name, "name").slice(0, 100);
+    const suffix = typeof idSuffix === "string" && /^[a-zA-Z0-9-]{1,24}$/.test(idSuffix) ? idSuffix : this.idFactory().slice(0, 8);
+    return this.store.saveWorkflow({
+      id: `${slug(title)}-${suffix}`,
+      name: title,
+      status: "draft",
+      created_at: generatedAt ?? this.clock(),
+      ...(schedule ? { schedule } : {}),
+      steps,
+      ai_generation: {
+        provider,
+        model,
+        generated_at: generatedAt ?? this.clock(),
+        instruction_sha256: instructionSha256,
+        summary,
+        assumptions,
+        risks,
+      },
+    });
+  }
+
   async test(workflowId, options = {}) {
     return this.run(workflowId, { ...options, trigger: "test" });
   }

@@ -143,8 +143,38 @@ function validateWorkflow(value) {
     source: value.source === "taught" ? "taught" : "bundled",
     ...(value.created_at ? { created_at: nonEmpty(value.created_at, "workflow.created_at") } : {}),
     ...(value.schedule ? { schedule: validateSchedule(value.schedule, id) } : {}),
+    ...(value.ai_generation ? { ai_generation: validateAiGeneration(value.ai_generation, id) } : {}),
     steps,
   };
+}
+
+function validateAiGeneration(value, workflowId) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new AutomationError("invalid_workflow", `Workflow ${workflowId} has invalid AI provenance`);
+  }
+  if (!/^[a-f0-9]{64}$/.test(value.instruction_sha256 ?? "")) {
+    throw new AutomationError("invalid_workflow", `Workflow ${workflowId} has invalid AI instruction evidence`);
+  }
+  return {
+    provider: nonEmpty(value.provider, "workflow.ai_generation.provider"),
+    model: nonEmpty(value.model, "workflow.ai_generation.model"),
+    generated_at: nonEmpty(value.generated_at, "workflow.ai_generation.generated_at"),
+    instruction_sha256: value.instruction_sha256,
+    summary: shortText(value.summary, "workflow.ai_generation.summary", 500),
+    assumptions: shortTextList(value.assumptions, "workflow.ai_generation.assumptions"),
+    risks: shortTextList(value.risks, "workflow.ai_generation.risks"),
+  };
+}
+
+function shortTextList(value, field) {
+  if (!Array.isArray(value) || value.length > 8) throw new AutomationError("invalid_workflow", `${field} is invalid`);
+  return value.map((entry) => shortText(entry, field, 300));
+}
+
+function shortText(value, field, maximum) {
+  const normalized = nonEmpty(value, field);
+  if (normalized.length > maximum) throw new AutomationError("invalid_workflow", `${field} is too long`);
+  return normalized;
 }
 
 function validateAction(value, workflowId, index) {
