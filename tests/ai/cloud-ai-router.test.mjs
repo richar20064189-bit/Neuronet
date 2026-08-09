@@ -9,7 +9,7 @@ const validDraft = {
   name: "Daily availability",
   summary: "Read a public page and check its availability text.",
   schedule: { kind: "daily", time: "08:00" },
-  steps: [{ agent: "web-reader", capability: "web.read", action: { type: "web.read", url: "https://example.com/status", match: "available", app: null, content: null } }],
+  steps: [{ agent: "web-reader", capability: "web.read", action: { type: "web.read", url: "https://example.com/status", match: "available", app: null, content: null, operations: null } }],
   assumptions: ["The page is public."],
   risks: ["The page layout may change."],
 };
@@ -33,7 +33,9 @@ test("OpenAI-compatible free provider executes a real request shape and parses i
   assert.equal(observed.body.response_format.type, "json_schema");
   assert.equal(observed.body.response_format.json_schema.strict, true);
   assert.equal(observed.body.response_format.json_schema.schema.additionalProperties, false);
-  assert.match(observed.body.messages[0].content, /Never invent arbitrary browser clicks/);
+  assert.equal(observed.body.response_format.json_schema.schema.properties.steps.items.properties.action.required.includes("operations"), true);
+  assert.equal(observed.body.response_format.json_schema.schema.properties.steps.items.properties.action.properties.operations.items.additionalProperties, false);
+  assert.match(observed.body.messages[0].content, /Computer control is local and allowlisted/);
   assert.match(observed.body.messages[0].content, /Required JSON Schema/);
   assert.match(observed.body.messages[0].content, /"required":\["supported","unsupported_reason","name","summary","schedule","steps","assumptions","risks"\]/);
 });

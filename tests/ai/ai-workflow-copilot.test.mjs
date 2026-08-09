@@ -149,3 +149,48 @@ test("AI draft validator converts document writing into a confirmed typed Mac pl
     risks: [],
   }), { code: "invalid_ai_draft" });
 });
+
+test("AI draft validator converts allowlisted computer operations and blocks unsafe desktop control", () => {
+  const draft = validateGeneratedDraft({
+    supported: true,
+    unsupported_reason: null,
+    name: "Open browser and notes",
+    summary: "Open a public page and type a local note.",
+    schedule: { kind: "manual", time: null },
+    steps: [{
+      agent: "report-computer-controller",
+      capability: "computer.control",
+      action: {
+        type: "computer.control",
+        operations: [
+          { type: "open_url", app: "Safari", url: "https://example.com", text: null, x: null, y: null, duration_ms: null },
+          { type: "open_app", app: "TextEdit", url: null, text: null, x: null, y: null, duration_ms: null },
+          { type: "type_text", app: "TextEdit", url: null, text: "Informe local seguro", x: null, y: null, duration_ms: null },
+        ],
+      },
+    }],
+    assumptions: ["Safari and TextEdit are installed."],
+    risks: ["The user must approve the actions."],
+  });
+  assert.equal(draft.steps[0].action.type, "computer.perform");
+  assert.equal(draft.steps[0].action.plan.actions.length, 3);
+  assert.ok(draft.steps[0].action.plan.actions.every((action) => action.requires_confirmation));
+
+  const unsafeBase = {
+    supported: true,
+    unsupported_reason: null,
+    name: "Unsafe desktop",
+    summary: "Unsafe desktop request.",
+    schedule: { kind: "manual", time: null },
+    assumptions: [],
+    risks: [],
+  };
+  assert.throws(() => validateGeneratedDraft({
+    ...unsafeBase,
+    steps: [{ agent: "terminal-controller", capability: "computer.control", action: { type: "computer.control", operations: [{ type: "open_app", app: "Terminal" }] } }],
+  }), { code: "computer_app_not_allowed" });
+  assert.throws(() => validateGeneratedDraft({
+    ...unsafeBase,
+    steps: [{ agent: "secret-controller", capability: "computer.control", action: { type: "computer.control", operations: [{ type: "type_text", app: "TextEdit", text: "password=hunter2" }] } }],
+  }), { code: "computer_secret_blocked" });
+});

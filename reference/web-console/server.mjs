@@ -8,6 +8,7 @@ import { TaskLearningService } from "../automation/browser/task-learning-service
 import { AiWorkflowCopilot } from "../ai/ai-workflow-copilot.mjs";
 import { InMemoryAiCredentialVault } from "../ai/credential-vault.mjs";
 import { createMacOsKeychainCredentialStore } from "../ai/macos-keychain-credential-store.mjs";
+import { MacComputerController } from "../automation/computer/mac-computer-controller.mjs";
 import { loadLocalConsoleSnapshot } from "./src/application/local-console-snapshot.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -87,12 +88,34 @@ export function createConsoleServer({
   automationService = createDefaultAutomationService(),
   learningService,
   aiCopilot,
+  computerController = new MacComputerController(),
 } = {}) {
   const activeLearningService = learningService ?? new TaskLearningService({ automationService });
   const activeAiCopilot = aiCopilot ?? new AiWorkflowCopilot({ automationService });
   return createServer(async (request, response) => {
     try {
       const url = new URL(request.url, "http://localhost");
+
+      if (url.pathname === "/computer/status") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          response.setHeader("allow", "GET, HEAD");
+          return sendJson(response, 405, { error: "Method not allowed" });
+        }
+        return sendJson(response, 200, await computerController.status(), request.method === "HEAD");
+      }
+
+      if (url.pathname === "/computer/capture") {
+        if (request.method !== "POST") {
+          response.setHeader("allow", "POST");
+          return sendJson(response, 405, { error: "Method not allowed" });
+        }
+        try {
+          return sendJson(response, 201, { observation: await computerController.capture() });
+        } catch (error) {
+          const status = error?.code === "screen_recording_permission_required" ? 409 : 400;
+          return sendJson(response, status, { error: automationError(error) });
+        }
+      }
 
       if (url.pathname === "/ai/status") {
         if (request.method !== "GET" && request.method !== "HEAD") {
@@ -299,6 +322,7 @@ export async function startConsoleServer({
   automationService = createDefaultAutomationService(),
   learningService,
   aiCopilot,
+  computerController = new MacComputerController(),
   persistAiCredentials = false,
   scheduler,
 } = {}) {
@@ -309,7 +333,7 @@ export async function startConsoleServer({
       persistentStore: persistAiCredentials ? createMacOsKeychainCredentialStore() : null,
     }),
   });
-  const server = createConsoleServer({ snapshotLoader, automationService, learningService: activeLearningService, aiCopilot: activeAiCopilot });
+  const server = createConsoleServer({ snapshotLoader, automationService, learningService: activeLearningService, aiCopilot: activeAiCopilot, computerController });
   const activeScheduler = scheduler ?? new WorkflowScheduler({ service: automationService });
   await new Promise((resolve, reject) => {
     server.once("error", reject);

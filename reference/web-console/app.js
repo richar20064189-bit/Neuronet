@@ -17,6 +17,9 @@ const state = {
     metrics: { running: 0, completed_today: 0, failed_today: 0, average_duration_ms: 0, last_execution: null },
   },
   learning: { status: "idle", session: null },
+  computer: { platform: "unknown", available: false, accessibility: false, screen_recording: "test_required", allowed_apps: [], policy: "computer-control/0.1" },
+  computerBusy: false,
+  computerNotice: null,
   learningAction: false,
   ai: { status: "not_configured", persistence: "memory_only", providers: [] },
   aiBusy: false,
@@ -271,7 +274,7 @@ function renderWorkflows() {
   const selected = state.selectedWorkflow ?? workflows[0]?.id ?? "";
   state.selectedWorkflow = selected || null;
   const selectedDefinition = workflows.find((workflow) => workflow.id === selected) ?? null;
-  const isVisualWorkflow = selectedDefinition?.steps.some((step) => ["browser.replay", "mac.perform"].includes(step.action?.type)) ?? false;
+  const isVisualWorkflow = selectedDefinition?.steps.some((step) => ["browser.replay", "mac.perform", "computer.perform"].includes(step.action?.type)) ?? false;
   const hasPassedTest = history.some((execution) => execution.workflow_id === selected && execution.trigger === "test" && execution.status === "completed");
   const latestExecution = state.lastExecution?.workflow_id === selected
     ? state.lastExecution
@@ -365,12 +368,16 @@ function renderWorkflows() {
         ${workflows.map((workflow) => `<div class="workflow-definition ${workflow.id === selected ? "is-selected" : ""}"><div class="workflow-definition__title"><strong>${escapeHtml(workflow.name)}</strong>${statusBadge(workflow.status)}</div><code>${escapeHtml(workflow.id)}</code>${workflow.schedule ? `<small>Daily ${escapeHtml(workflow.schedule.time)} · ${escapeHtml(workflow.schedule.timezone)}</small>` : ""}${workflow.ai_generation ? `<small class="ai-generated-label">AI draft · ${escapeHtml(workflow.ai_generation.provider)} / ${escapeHtml(workflow.ai_generation.model)}</small>` : ""}<div>${workflow.steps.map((step, index) => `<span><b>${index + 1}</b>${escapeHtml(step.agent)} · ${escapeHtml(step.capability)}</span>`).join("")}</div></div>`).join("")}
       </article>
     </section>
-    ${latestOutput ? `<section class="web-result" aria-labelledby="web-result-title">
+    ${latestOutput?.title ? `<section class="web-result" aria-labelledby="web-result-title">
       <div><p class="eyebrow">Latest verified output</p><h2 id="web-result-title">${escapeHtml(latestOutput.title)}</h2><a href="${escapeHtml(latestOutput.url)}" target="_blank" rel="noreferrer">${escapeHtml(latestOutput.url)}</a></div>
       <div class="web-result__status">${latestOutput.match ? statusBadge(latestOutput.match_found ? "found" : "not found") : statusBadge("captured")}<strong>${latestOutput.occurrences ?? "—"}</strong><span>occurrences</span></div>
       <p>${escapeHtml(latestOutput.excerpt)}</p>
       <code>SHA-256 ${escapeHtml(latestOutput.content_sha256)}</code>
       ${provenance({ kind: "REAL", source: "workflow execution history", explanation: "Output captured by the local Web Reader agent." })}
+    </section>` : latestOutput?.actions ? `<section class="computer-result" aria-labelledby="computer-result-title">
+      <div><p class="eyebrow">Latest computer execution</p><h2 id="computer-result-title">${escapeHtml(latestOutput.actions_completed)} typed actions completed</h2><p>Each action was checked against the local allowlist and recorded in the workflow timeline.</p></div>
+      <ol>${latestOutput.actions.map((action) => `<li><b>${escapeHtml(action.index)}</b><span>${escapeHtml(action.label)}</span><code>${escapeHtml(action.type)}${action.app ? ` · ${action.app}` : ""}</code>${statusBadge(action.status)}</li>`).join("")}</ol>
+      ${provenance({ kind: "REAL", source: "local Computer Controller", explanation: "Typed actions executed locally after per-run approval." })}
     </section>` : ""}
     <section class="event-console" aria-label="Workflow event log">
       <div class="event-console__header"><span>EVENT LOG</span><span>LOCAL · LIVE</span></div>
@@ -577,11 +584,24 @@ function renderSettings() {
     ${provider.configured ? `<button class="secondary-button ai-disconnect" type="button" data-provider="${escapeHtml(provider.id)}" ${state.aiBusy ? "disabled" : ""}>Disconnect session key</button>` : ""}
   </article>`).join("");
   pageContent.innerHTML = `
-    ${pageHeader("settings", "Configure free cloud AI providers for the Workflow Copilot.", {
+    ${pageHeader("settings", "Configure local Computer Control and cloud AI providers for the Workflow Copilot.", {
       kind: "REAL",
-      source: "GET /ai/status",
-      explanation: "Reports credential presence and storage mode without returning any secret.",
+      source: "GET /computer/status and GET /ai/status",
+      explanation: "Reports local permissions and credential presence without returning secrets or screen content.",
     })}
+    <section class="computer-settings-panel" aria-labelledby="computer-control-title">
+      <div class="section-heading"><div><p class="eyebrow">Local macOS integration</p><h2 id="computer-control-title">Computer Control</h2></div>${statusBadge(state.computer.available ? "available" : "unavailable")}</div>
+      <p class="computer-settings-copy">NeuroNet can execute only typed actions in approved applications. Opening, typing and clicking require confirmation for every run. Screen captures remain local and are never sent automatically to an AI provider.</p>
+      <div class="computer-status-grid">
+        <article><span>Accessibility</span>${statusBadge(state.computer.accessibility ? "granted" : "permission required")}<p>Required for clicking and typing.</p></article>
+        <article><span>Screen Recording</span>${statusBadge(state.computer.screen_recording)}<p>Required only for local visual observations.</p></article>
+        <article><span>Policy</span><code>${escapeHtml(state.computer.policy ?? "computer-control/0.1")}</code><p>Arbitrary shell commands are not supported.</p></article>
+      </div>
+      <div class="computer-allowlist"><strong>Approved applications</strong><div>${state.computer.allowed_apps.map((app) => `<span>${escapeHtml(app)}</span>`).join("") || "<span>None on this platform</span>"}</div></div>
+      <div class="computer-settings-actions"><button class="secondary-button" id="refresh-computer-status" type="button" ${state.computerBusy ? "disabled" : ""}>Refresh permissions</button><button class="run-button" id="test-screen-capture" type="button" ${state.computerBusy || !state.computer.available ? "disabled" : ""}>${state.computerBusy ? "Testing…" : "Test local screen capture"}</button></div>
+      <p class="computer-permission-help">If macOS blocks an action, open System Settings → Privacy &amp; Security → Accessibility or Screen Recording, enable NeuroNet/Codex, then restart the local server.</p>
+      ${state.computerNotice ? `<div class="ai-notice" role="status">${escapeHtml(state.computerNotice)}</div>` : ""}
+    </section>
     <section class="ai-settings-panel">
       <div class="section-heading"><div><p class="eyebrow">Cloud intelligence</p><h2>Free AI providers</h2></div>${statusBadge(state.ai.status === "ready" ? "ready" : "not configured")}</div>
       <p class="ai-settings-copy">Connect one or more providers. ${credentialsPersist ? "Keys are protected by macOS Keychain and remain available after NeuroNet restarts." : "Keys stay only in this running server process."} They are never written to workflow history, evidence or browser storage.</p>
@@ -601,6 +621,8 @@ function renderSettings() {
   configForm?.addEventListener("change", captureAiConfiguration);
   configForm?.addEventListener("submit", configureAiProvider);
   document.querySelectorAll(".ai-disconnect").forEach((button) => button.addEventListener("click", () => disconnectAiProvider(button.dataset.provider)));
+  document.querySelector("#refresh-computer-status")?.addEventListener("click", refreshComputerStatus);
+  document.querySelector("#test-screen-capture")?.addEventListener("click", testScreenCapture);
 }
 
 function dataTable(headings, rows, label) {
@@ -667,20 +689,22 @@ async function loadSnapshot() {
   state.error = null;
   renderRoute();
   try {
-    const [snapshotResponse, workflowsResponse, historyResponse, learningResponse, aiResponse] = await Promise.all([
+    const [snapshotResponse, workflowsResponse, historyResponse, learningResponse, aiResponse, computerResponse] = await Promise.all([
       fetch("/api/console/snapshot", { method: "GET", headers: { accept: "application/json" }, cache: "no-store" }),
       fetch("/workflows", { method: "GET", headers: { accept: "application/json" }, cache: "no-store" }),
       fetch("/workflows/history", { method: "GET", headers: { accept: "application/json" }, cache: "no-store" }),
       fetch("/learning/status", { method: "GET", headers: { accept: "application/json" }, cache: "no-store" }),
       fetch("/ai/status", { method: "GET", headers: { accept: "application/json" }, cache: "no-store" }),
+      fetch("/computer/status", { method: "GET", headers: { accept: "application/json" }, cache: "no-store" }),
     ]);
     if (!snapshotResponse.ok) throw new Error(`Local snapshot returned HTTP ${snapshotResponse.status}`);
-    if (!workflowsResponse.ok || !historyResponse.ok || !learningResponse.ok || !aiResponse.ok) throw new Error("Local automation data is unavailable");
+    if (!workflowsResponse.ok || !historyResponse.ok || !learningResponse.ok || !aiResponse.ok || !computerResponse.ok) throw new Error("Local automation data is unavailable");
     state.snapshot = await snapshotResponse.json();
     const workflowData = await workflowsResponse.json();
     const historyData = await historyResponse.json();
     state.learning = await learningResponse.json();
     state.ai = await aiResponse.json();
+    state.computer = await computerResponse.json();
     const configuredDraftProvider = state.ai.providers.find((provider) => provider.id === state.aiConfigDraft.provider);
     if (configuredDraftProvider && !state.aiConfigDraft.model) state.aiConfigDraft.model = configuredDraftProvider.default_model;
     state.automation = { workflows: workflowData.workflows, ...historyData };
@@ -697,17 +721,19 @@ async function loadSnapshot() {
 async function refreshAutomation({ render = true } = {}) {
   if (state.running) return;
   try {
-    const [workflowsResponse, historyResponse, learningResponse, aiResponse] = await Promise.all([
+    const [workflowsResponse, historyResponse, learningResponse, aiResponse, computerResponse] = await Promise.all([
       fetch("/workflows", { headers: { accept: "application/json" }, cache: "no-store" }),
       fetch("/workflows/history", { headers: { accept: "application/json" }, cache: "no-store" }),
       fetch("/learning/status", { headers: { accept: "application/json" }, cache: "no-store" }),
       fetch("/ai/status", { headers: { accept: "application/json" }, cache: "no-store" }),
+      fetch("/computer/status", { headers: { accept: "application/json" }, cache: "no-store" }),
     ]);
-    if (!workflowsResponse.ok || !historyResponse.ok || !learningResponse.ok || !aiResponse.ok) return;
+    if (!workflowsResponse.ok || !historyResponse.ok || !learningResponse.ok || !aiResponse.ok || !computerResponse.ok) return;
     const workflowData = await workflowsResponse.json();
     const historyData = await historyResponse.json();
     state.learning = await learningResponse.json();
     state.ai = await aiResponse.json();
+    state.computer = await computerResponse.json();
     state.automation = { workflows: workflowData.workflows, ...historyData };
     const route = currentRoute();
     if (render && ["overview", "workflows"].includes(route) && !(route === "workflows" && isTeachFormActive())) renderRoute();
@@ -797,7 +823,7 @@ async function cancelLearning() {
 async function executeSelectedWorkflow(endpoint) {
   if (state.running || !state.selectedWorkflow) return;
   const selected = state.automation.workflows.find((workflow) => workflow.id === state.selectedWorkflow);
-  const approvedActions = selected?.steps.flatMap((step) => ["browser.replay", "mac.perform"].includes(step.action?.type)
+  const approvedActions = selected?.steps.flatMap((step) => ["browser.replay", "mac.perform", "computer.perform"].includes(step.action?.type)
     ? step.action.plan.actions.map((action, index) => action.requires_confirmation ? index + 1 : null).filter(Boolean)
     : []) ?? [];
   if (approvedActions.length && !window.confirm(`This run contains ${approvedActions.length} action(s) marked for human confirmation. Approve them for this run only?`)) return;
@@ -838,6 +864,43 @@ async function executeSelectedWorkflow(endpoint) {
     state.running = false;
     await refreshAutomation({ render: false });
     if (currentRoute() === "workflows") renderWorkflows();
+  }
+}
+
+async function refreshComputerStatus() {
+  if (state.computerBusy) return;
+  state.computerBusy = true;
+  renderSettings();
+  try {
+    const response = await fetch("/computer/status", { headers: { accept: "application/json" }, cache: "no-store" });
+    if (!response.ok) throw new Error(`Computer status returned HTTP ${response.status}`);
+    state.computer = await response.json();
+    state.computerNotice = "Computer Control permissions refreshed.";
+  } catch (error) {
+    state.computerNotice = error instanceof Error ? error.message : "Computer Control status is unavailable";
+  } finally {
+    state.computerBusy = false;
+    renderSettings();
+  }
+}
+
+async function testScreenCapture() {
+  if (state.computerBusy) return;
+  state.computerBusy = true;
+  state.computerNotice = "macOS may ask for Screen Recording permission. The image stays on this Mac.";
+  renderSettings();
+  try {
+    const response = await fetch("/computer/capture", { method: "POST", headers: { accept: "application/json" } });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error?.summary ?? `Screen capture returned HTTP ${response.status}`);
+    state.computer.screen_recording = "granted";
+    state.computerNotice = `Local capture verified (${payload.observation.bytes} bytes, SHA-256 ${payload.observation.sha256.slice(0, 12)}…). No image was sent to the AI.`;
+  } catch (error) {
+    state.computer.screen_recording = "denied";
+    state.computerNotice = error instanceof Error ? error.message : "Local screen capture failed";
+  } finally {
+    state.computerBusy = false;
+    renderSettings();
   }
 }
 

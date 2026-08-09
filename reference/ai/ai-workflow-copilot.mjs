@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { validateHttpsUrlSyntax } from "../automation/web-reader.mjs";
+import { validateComputerPlan } from "../automation/computer/computer-policy.mjs";
 import { CloudAiRouter } from "./cloud-ai-router.mjs";
 import { InMemoryAiCredentialVault } from "./credential-vault.mjs";
 
@@ -9,6 +10,7 @@ const AGENT_CAPABILITIES = Object.freeze({
   "web-reader": "web.read",
   "browser-operator": "browser.operate",
   "mac-operator": "mac.operate",
+  "computer-controller": "computer.control",
 });
 
 export class AiWorkflowCopilot {
@@ -145,9 +147,49 @@ function validateStep(step, index) {
       },
     };
   }
+  if (type === "computer.control") {
+    if (capability !== "computer.control") throw invalidDraft(`Step ${index + 1} must request computer.control`);
+    if (!Array.isArray(step.action.operations) || step.action.operations.length < 1 || step.action.operations.length > 12) {
+      throw invalidDraft(`Step ${index + 1} must define between one and twelve computer operations`);
+    }
+    const actions = step.action.operations.map((operation, operationIndex) => generatedComputerAction(operation, operationIndex));
+    return {
+      agent,
+      capability,
+      action: {
+        type: "computer.perform",
+        plan: validateComputerPlan({ schema_version: "computer-plan/0.1", actions }),
+      },
+    };
+  }
   if (!AGENT_CAPABILITIES[agent] || AGENT_CAPABILITIES[agent] !== capability) throw invalidDraft(`Step ${index + 1} uses an unavailable agent capability`);
   if (type !== "none") throw invalidDraft(`Step ${index + 1} cannot execute an AI-generated action`);
   return { agent, capability };
+}
+
+function generatedComputerAction(operation, index) {
+  if (!operation || typeof operation !== "object" || Array.isArray(operation)) throw invalidDraft(`Computer operation ${index + 1} is invalid`);
+  const type = String(operation.type ?? "");
+  const label = computerActionLabel(type, index);
+  if (type === "open_app") return { type, app: operation.app, label };
+  if (type === "open_url") return { type, app: operation.app, url: operation.url, label };
+  if (type === "type_text") return { type, app: operation.app, text: operation.text, label };
+  if (type === "click") return { type, app: operation.app, x: operation.x, y: operation.y, label };
+  if (type === "wait") return { type, duration_ms: operation.duration_ms, label };
+  if (type === "capture") return { type, label };
+  throw invalidDraft(`Computer operation ${index + 1} is unsupported`);
+}
+
+function computerActionLabel(type, index) {
+  const labels = {
+    open_app: "Open approved application",
+    open_url: "Open approved HTTPS page",
+    type_text: "Type approved text",
+    click: "Click approved coordinates",
+    wait: "Wait for application",
+    capture: "Capture local screen observation",
+  };
+  return labels[type] ?? `Computer action ${index + 1}`;
 }
 
 function validateSchedule(value, timezone) {

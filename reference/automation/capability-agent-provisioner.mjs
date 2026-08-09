@@ -16,6 +16,11 @@ const EXECUTABLE_CAPABILITIES = Object.freeze({
     fallbackId: "auto-mac-operator",
     name: "Auto Mac Operator",
   },
+  "computer.control": {
+    action: "computer.perform",
+    fallbackId: "auto-computer-controller",
+    name: "Auto Computer Controller",
+  },
 });
 
 export class CapabilityAgentProvisioner {

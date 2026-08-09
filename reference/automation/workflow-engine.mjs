@@ -2,23 +2,25 @@ import { randomUUID } from "node:crypto";
 import { AipCoreAdapter } from "../aip/aip-core-adapter.mjs";
 import { sanitize } from "../aip/sanitize.mjs";
 import { referenceAgents } from "../kernel/reference-agents.mjs";
-import { AutomationToolInvoker, browserOperatorAgent, macOperatorAgent, webReaderAgent } from "./automation-tool-invoker.mjs";
+import { AutomationToolInvoker, browserOperatorAgent, computerControllerAgent, macOperatorAgent, webReaderAgent } from "./automation-tool-invoker.mjs";
 import { SafeWebReader } from "./web-reader.mjs";
 import { BrowserTaskRunner } from "./browser/browser-task-runner.mjs";
 import { MacTaskRunner } from "./mac/mac-task-runner.mjs";
+import { MacComputerController } from "./computer/mac-computer-controller.mjs";
 import { AutomationError } from "./workflow-store.mjs";
 import { CapabilityAgentProvisioner } from "./capability-agent-provisioner.mjs";
 
 export class WorkflowEngine {
   constructor({
     store,
-    agents = [...referenceAgents, webReaderAgent, browserOperatorAgent, macOperatorAgent],
+    agents = [...referenceAgents, webReaderAgent, browserOperatorAgent, macOperatorAgent, computerControllerAgent],
     idFactory = randomUUID,
     clock = () => new Date().toISOString(),
     adapterFactory,
     webReader = new SafeWebReader(),
     browserRunner = new BrowserTaskRunner(),
     macRunner = new MacTaskRunner(),
+    computerController = new MacComputerController(),
     agentProvisioner = new CapabilityAgentProvisioner(),
   }) {
     this.store = store;
@@ -28,7 +30,7 @@ export class WorkflowEngine {
     this.agentProvisioner = agentProvisioner;
     this.adapterFactory = adapterFactory ?? ((agent, step, { onProgress, approvedActions, visualReview } = {}) => new AipCoreAdapter({
       agents: [agent],
-      ...(step.action ? { invocation: new AutomationToolInvoker({ step, webReader, browserRunner, macRunner, onProgress, approvedActions, visualReview }) } : {}),
+      ...(step.action ? { invocation: new AutomationToolInvoker({ step, webReader, browserRunner, macRunner, computerController, onProgress, approvedActions, visualReview }) } : {}),
     }));
   }
 
@@ -182,6 +184,8 @@ export class WorkflowEngine {
         ? `Replay ${step.action.plan.actions.length} approved browser actions from ${step.action.plan.start_url}`
         : step.action?.type === "mac.perform"
           ? `Perform ${step.action.plan.actions.length} approved macOS application actions`
+          : step.action?.type === "computer.perform"
+            ? `Perform ${step.action.plan.actions.length} approved typed computer actions`
         : `Execute ${workflow.name} step ${index + 1} with ${agent.name}`;
     return {
       aip_version: "aip/0.1",
