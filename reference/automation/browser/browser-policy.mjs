@@ -2,7 +2,7 @@ import { isIP } from "node:net";
 import { lookup } from "node:dns/promises";
 import { AutomationError } from "../automation-error.mjs";
 
-export const BROWSER_ACTION_TYPES = new Set(["click", "fill", "select", "check", "press"]);
+export const BROWSER_ACTION_TYPES = new Set(["click", "fill", "select", "check", "press", "play_media"]);
 
 export function validateBrowserUrl(value, { allowLocal = false } = {}) {
   let url;

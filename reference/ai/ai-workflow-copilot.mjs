@@ -7,6 +7,8 @@ const AGENT_CAPABILITIES = Object.freeze({
   "agent-a": "software-planning",
   "agent-b": "research",
   "web-reader": "web.read",
+  "browser-operator": "browser.operate",
+  "mac-operator": "mac.operate",
 });
 
 export class AiWorkflowCopilot {
@@ -56,6 +58,13 @@ export class AiWorkflowCopilot {
 
 export function validateGeneratedDraft(value, timezone = "UTC") {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw invalidDraft("AI draft must be an object");
+  if (value.supported !== true) {
+    const reason = typeof value.unsupported_reason === "string" && value.unsupported_reason.trim()
+      ? value.unsupported_reason.trim().slice(0, 500)
+      : "The requested outcome is not supported by the currently installed NeuroNet agents";
+    throw capabilityUnavailable(reason);
+  }
+  if (value.unsupported_reason !== null) throw invalidDraft("A supported AI draft must set unsupported_reason to null");
   const name = text(value.name, "name", 100);
   const summary = text(value.summary, "summary", 500);
   if (!Array.isArray(value.steps) || value.steps.length < 1 || value.steps.length > 5) throw invalidDraft("AI draft must contain between one and five steps");
@@ -75,9 +84,10 @@ function validateStep(step, index) {
   if (!step || typeof step !== "object" || Array.isArray(step)) throw invalidDraft(`Step ${index + 1} is invalid`);
   const agent = String(step.agent ?? "").trim();
   const capability = String(step.capability ?? "").trim();
-  if (!AGENT_CAPABILITIES[agent] || AGENT_CAPABILITIES[agent] !== capability) throw invalidDraft(`Step ${index + 1} uses an unavailable agent capability`);
   const type = step.action?.type;
-  if (agent === "web-reader") {
+  if (!/^[a-z][a-z0-9-]{0,63}$/.test(agent)) throw invalidDraft(`Step ${index + 1} has an invalid agent id`);
+  if (type === "web.read") {
+    if (capability !== "web.read") throw invalidDraft(`Step ${index + 1} must request web.read`);
     if (type !== "web.read") throw invalidDraft(`Step ${index + 1} must define a web.read action`);
     return {
       agent,
@@ -89,6 +99,53 @@ function validateStep(step, index) {
       },
     };
   }
+  if (type === "browser.play_media") {
+    if (capability !== "browser.operate") throw invalidDraft(`Step ${index + 1} must request browser.operate`);
+    if (type !== "browser.play_media") throw invalidDraft(`Step ${index + 1} must define a browser.play_media action`);
+    const url = validateHttpsUrlSyntax(step.action.url).href;
+    return {
+      agent,
+      capability,
+      action: {
+        type: "browser.replay",
+        plan: {
+          schema_version: "browser-plan/0.1",
+          start_url: url,
+          actions: [{
+            type: "play_media",
+            selector: "video",
+            label: "Play primary video",
+            requires_confirmation: false,
+          }],
+          expected: { final_url: url, title: "", excerpt: "" },
+        },
+      },
+    };
+  }
+  if (type === "mac.write_document") {
+    if (capability !== "mac.operate") throw invalidDraft(`Step ${index + 1} must request mac.operate`);
+    const app = ["Microsoft Word", "TextEdit"].includes(step.action.app) ? step.action.app : null;
+    if (!app) throw invalidDraft(`Step ${index + 1} must use an approved document application`);
+    const content = text(step.action.content, `steps[${index}].action.content`, 5_000);
+    return {
+      agent,
+      capability,
+      action: {
+        type: "mac.perform",
+        plan: {
+          schema_version: "mac-plan/0.1",
+          actions: [{
+            type: "write_document",
+            app,
+            content,
+            label: `Write document in ${app}`,
+            requires_confirmation: true,
+          }],
+        },
+      },
+    };
+  }
+  if (!AGENT_CAPABILITIES[agent] || AGENT_CAPABILITIES[agent] !== capability) throw invalidDraft(`Step ${index + 1} uses an unavailable agent capability`);
   if (type !== "none") throw invalidDraft(`Step ${index + 1} cannot execute an AI-generated action`);
   return { agent, capability };
 }
@@ -114,5 +171,11 @@ function text(value, field, maximum) {
 function invalidDraft(message) {
   const error = new Error(message);
   error.code = "invalid_ai_draft";
+  return error;
+}
+
+function capabilityUnavailable(message) {
+  const error = new Error(message);
+  error.code = "ai_capability_unavailable";
   return error;
 }

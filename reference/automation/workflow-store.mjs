@@ -1,6 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { validateBrowserUrl, validateRecordedActions } from "./browser/browser-policy.mjs";
+import { validateMacPlan } from "./mac/mac-policy.mjs";
 import { AutomationError } from "./automation-error.mjs";
 
 export { AutomationError } from "./automation-error.mjs";
@@ -179,7 +180,7 @@ function shortText(value, field, maximum) {
 
 function validateAction(value, workflowId, index) {
   if (value === undefined) return null;
-  if (!value || typeof value !== "object" || Array.isArray(value) || !["web.read", "browser.replay"].includes(value.type)) {
+  if (!value || typeof value !== "object" || Array.isArray(value) || !["web.read", "browser.replay", "mac.perform"].includes(value.type)) {
     throw new AutomationError("invalid_workflow", `Workflow ${workflowId} step ${index + 1} has an invalid action`);
   }
   if (value.type === "browser.replay") {
@@ -200,6 +201,9 @@ function validateAction(value, workflowId, index) {
         },
       },
     };
+  }
+  if (value.type === "mac.perform") {
+    return { type: "mac.perform", plan: validateMacPlan(value.plan) };
   }
   return {
     type: "web.read",

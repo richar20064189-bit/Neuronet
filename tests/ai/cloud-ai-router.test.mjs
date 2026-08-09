@@ -4,10 +4,12 @@ import { CloudAiRouter } from "../../reference/ai/cloud-ai-router.mjs";
 import { InMemoryAiCredentialVault } from "../../reference/ai/credential-vault.mjs";
 
 const validDraft = {
+  supported: true,
+  unsupported_reason: null,
   name: "Daily availability",
   summary: "Read a public page and check its availability text.",
   schedule: { kind: "daily", time: "08:00" },
-  steps: [{ agent: "web-reader", capability: "web.read", action: { type: "web.read", url: "https://example.com/status", match: "available" } }],
+  steps: [{ agent: "web-reader", capability: "web.read", action: { type: "web.read", url: "https://example.com/status", match: "available", app: null, content: null } }],
   assumptions: ["The page is public."],
   risks: ["The page layout may change."],
 };
@@ -31,9 +33,9 @@ test("OpenAI-compatible free provider executes a real request shape and parses i
   assert.equal(observed.body.response_format.type, "json_schema");
   assert.equal(observed.body.response_format.json_schema.strict, true);
   assert.equal(observed.body.response_format.json_schema.schema.additionalProperties, false);
-  assert.match(observed.body.messages[0].content, /Never invent browser clicks/);
+  assert.match(observed.body.messages[0].content, /Never invent arbitrary browser clicks/);
   assert.match(observed.body.messages[0].content, /Required JSON Schema/);
-  assert.match(observed.body.messages[0].content, /"required":\["name","summary","schedule","steps","assumptions","risks"\]/);
+  assert.match(observed.body.messages[0].content, /"required":\["supported","unsupported_reason","name","summary","schedule","steps","assumptions","risks"\]/);
 });
 
 test("automatic routing falls back after a rate-limited provider", async () => {

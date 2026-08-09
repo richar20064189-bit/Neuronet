@@ -19,6 +19,38 @@ test("safe web reader extracts a title, text match and content fingerprint", asy
   assert.equal(output.occurrences, 1);
   assert.match(output.excerpt, /Product A: In stock/);
   assert.match(output.content_sha256, /^[a-f0-9]{64}$/);
+  assert.equal(output.extraction, "http");
+});
+
+test("safe web reader falls back to an isolated browser for JavaScript interstitials", async () => {
+  let fallbackCalls = 0;
+  const reader = new SafeWebReader({
+    resolver: publicResolver,
+    fetchImpl: async () => new Response("<title>&nbsp;</title><script>triggerInterstitialChallenge()</script>", { headers: { "content-type": "text/html" } }),
+    browserFallback: {
+      async read(input) {
+        fallbackCalls += 1;
+        assert.equal(input.url, "https://www.amazon.com/s?k=computers");
+        return {
+          url: input.url,
+          title: "Amazon.com : computers",
+          checked_at: "2026-08-09T00:00:00.000Z",
+          match: null,
+          match_found: null,
+          occurrences: null,
+          excerpt: "Computers on sale",
+          content_sha256: "b".repeat(64),
+          bytes: 17,
+          truncated: false,
+          extraction: "browser",
+        };
+      },
+    },
+  });
+  const output = await reader.read({ url: "https://www.amazon.com/s?k=computers" });
+  assert.equal(fallbackCalls, 1);
+  assert.equal(output.extraction, "browser");
+  assert.match(output.excerpt, /Computers on sale/);
 });
 
 test("safe web reader blocks local, private and credentialed destinations", async () => {
@@ -32,7 +64,7 @@ test("safe web reader blocks local, private and credentialed destinations", asyn
   await assert.rejects(() => reader.read({ url: "https://internal.example" }), { code: "blocked_web_destination" });
 });
 
-test("safe web reader validates redirects and enforces the response size limit", async () => {
+test("safe web reader validates redirects and safely truncates oversized responses", async () => {
   const redirecting = new SafeWebReader({
     resolver: publicResolver,
     fetchImpl: async () => new Response(null, { status: 302, headers: { location: "https://localhost/private" } }),
@@ -43,5 +75,8 @@ test("safe web reader validates redirects and enforces the response size limit",
     resolver: publicResolver,
     fetchImpl: async () => new Response("x".repeat(1024 * 1024 + 1), { headers: { "content-type": "text/plain" } }),
   });
-  await assert.rejects(() => oversized.read({ url: "https://example.com" }), { code: "web_content_too_large" });
+  const output = await oversized.read({ url: "https://example.com" });
+  assert.equal(output.truncated, true);
+  assert.equal(output.bytes, 1024 * 1024);
+  assert.equal(output.excerpt.length, 1200);
 });

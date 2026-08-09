@@ -1,16 +1,18 @@
 import { createHash } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
+import { chromium } from "playwright";
 import { AutomationError } from "./workflow-store.mjs";
 
 const MAX_BYTES = 1024 * 1024;
 const MAX_REDIRECTS = 3;
 
 export class SafeWebReader {
-  constructor({ fetchImpl = fetch, resolver = lookup, timeoutMs = 10_000 } = {}) {
+  constructor({ fetchImpl = fetch, resolver = lookup, timeoutMs = 10_000, browserFallback = new BrowserPageReader({ resolver }) } = {}) {
     this.fetchImpl = fetchImpl;
     this.resolver = resolver;
     this.timeoutMs = timeoutMs;
+    this.browserFallback = browserFallback;
   }
 
   async read({ url, match = "" }) {
@@ -29,7 +31,11 @@ export class SafeWebReader {
     if (!/^(?:text\/html|text\/plain)(?:;|$)/i.test(contentType)) {
       throw new AutomationError("unsupported_content_type", "Website must return HTML or plain text");
     }
-    const raw = await limitedText(response, MAX_BYTES);
+    const body = await limitedText(response, MAX_BYTES);
+    const raw = body.text;
+    if (requiresBrowserFallback(raw) && this.browserFallback) {
+      return this.browserFallback.read({ url: current, match });
+    }
     const title = contentType.toLowerCase().startsWith("text/html") ? extractTitle(raw) : new URL(current).hostname;
     const text = contentType.toLowerCase().startsWith("text/html") ? htmlToText(raw) : normalizeSpace(raw);
     const needle = String(match ?? "").trim();
@@ -43,7 +49,9 @@ export class SafeWebReader {
       occurrences,
       excerpt: text.slice(0, 1200),
       content_sha256: createHash("sha256").update(raw).digest("hex"),
-      bytes: Buffer.byteLength(raw),
+      bytes: body.bytes,
+      truncated: body.truncated,
+      extraction: "http",
     };
   }
 
@@ -66,6 +74,63 @@ export class SafeWebReader {
       throw new AutomationError(code, code === "web_read_timeout" ? "Website read timed out" : "Website could not be read");
     } finally {
       clearTimeout(timer);
+    }
+  }
+}
+
+export class BrowserPageReader {
+  constructor({ browserType = chromium, channel = "chrome", resolver = lookup, timeoutMs = 30_000 } = {}) {
+    this.browserType = browserType;
+    this.channel = channel;
+    this.resolver = resolver;
+    this.timeoutMs = timeoutMs;
+  }
+
+  async read({ url, match = "" }) {
+    const startUrl = await validatePublicHttpsUrl(url, this.resolver);
+    const browser = await this.browserType.launch({ channel: this.channel, headless: true });
+    const context = await browser.newContext({ acceptDownloads: false });
+    const page = await context.newPage();
+    await page.route("**/*", async (route) => {
+      const request = route.request();
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+        try { await validatePublicHttpsUrl(request.url(), this.resolver); } catch { return route.abort("blockedbyclient"); }
+      }
+      return route.continue();
+    });
+    try {
+      await page.goto(startUrl, { waitUntil: "domcontentloaded", timeout: this.timeoutMs });
+      await page.waitForTimeout(2_500);
+      const outputUrl = await validatePublicHttpsUrl(page.url(), this.resolver);
+      const [title, visibleText] = await Promise.all([
+        page.title(),
+        page.locator("body").innerText({ timeout: 10_000 }),
+      ]);
+      const text = normalizeSpace(visibleText).slice(0, MAX_BYTES);
+      if (!text || /enter the characters you see|captcha|not a robot/i.test(text)) {
+        throw new AutomationError("web_challenge_required", "Website requires a human challenge before its content can be read");
+      }
+      const needle = String(match ?? "").trim();
+      const occurrences = needle ? countOccurrences(text, needle) : null;
+      return {
+        url: outputUrl,
+        title: normalizeSpace(title).slice(0, 200),
+        checked_at: new Date().toISOString(),
+        match: needle || null,
+        match_found: needle ? occurrences > 0 : null,
+        occurrences,
+        excerpt: text.slice(0, 1200),
+        content_sha256: createHash("sha256").update(text).digest("hex"),
+        bytes: Buffer.byteLength(text),
+        truncated: Buffer.byteLength(normalizeSpace(visibleText)) > MAX_BYTES,
+        extraction: "browser",
+      };
+    } catch (error) {
+      if (error instanceof AutomationError) throw error;
+      throw new AutomationError("web_browser_read_failed", "Website could not be read through the isolated browser");
+    } finally {
+      await context.close().catch(() => {});
+      await browser.close().catch(() => {});
     }
   }
 }
@@ -107,26 +172,40 @@ export function validateHttpsUrlSyntax(value) {
 }
 
 async function limitedText(response, limit) {
-  if (!response.body) return "";
+  if (!response.body) return { text: "", bytes: 0, truncated: false };
   const reader = response.body.getReader();
   const chunks = [];
   let size = 0;
+  let truncated = false;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    size += value.byteLength;
-    if (size > limit) {
+    const remaining = limit - size;
+    if (value.byteLength > remaining) {
+      if (remaining > 0) chunks.push(value.subarray(0, remaining));
+      size = limit;
+      truncated = true;
       await reader.cancel();
-      throw new AutomationError("web_content_too_large", "Website content exceeds the 1 MB reference limit");
+      break;
     }
+    size += value.byteLength;
     chunks.push(value);
   }
-  return new TextDecoder().decode(Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))));
+  return {
+    text: new TextDecoder().decode(Buffer.concat(chunks.map((chunk) => Buffer.from(chunk)))),
+    bytes: size,
+    truncated,
+  };
 }
 
 function extractTitle(html) {
   const match = html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
   return normalizeSpace(decodeEntities(match?.[1] ?? "Untitled page")).slice(0, 200);
+}
+
+function requiresBrowserFallback(raw) {
+  const text = String(raw ?? "");
+  return text.length < 80 || /interstitialChallenge|validateCaptcha|captcha/i.test(text);
 }
 
 function htmlToText(html) {

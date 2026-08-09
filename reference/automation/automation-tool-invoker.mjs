@@ -1,6 +1,7 @@
 import { AutomationError } from "./workflow-store.mjs";
 import { SafeWebReader } from "./web-reader.mjs";
 import { BrowserTaskRunner } from "./browser/browser-task-runner.mjs";
+import { MacTaskRunner } from "./mac/mac-task-runner.mjs";
 
 export const webReaderAgent = {
   agent_id: "web-reader",
@@ -20,6 +21,15 @@ export const browserOperatorAgent = {
   endpoint: "local://browser-operator",
 };
 
+export const macOperatorAgent = {
+  agent_id: "mac-operator",
+  name: "Mac Operator",
+  aip_versions: ["aip/0.1"],
+  capabilities: ["mac.operate"],
+  availability: process.platform === "darwin" ? "available" : "unavailable",
+  endpoint: "local://mac-operator",
+};
+
 export class AutomationToolInvoker {
   #outputs = new Map();
 
@@ -27,6 +37,7 @@ export class AutomationToolInvoker {
     step,
     webReader = new SafeWebReader(),
     browserRunner = new BrowserTaskRunner(),
+    macRunner = new MacTaskRunner(),
     onProgress = async () => {},
     approvedActions = [],
     visualReview = false,
@@ -34,6 +45,7 @@ export class AutomationToolInvoker {
     this.step = structuredClone(step);
     this.webReader = webReader;
     this.browserRunner = browserRunner;
+    this.macRunner = macRunner;
     this.onProgress = onProgress;
     this.approvedActions = structuredClone(approvedActions);
     this.visualReview = visualReview;
@@ -44,14 +56,21 @@ export class AutomationToolInvoker {
     this.#outputs.set(request.task_id, structuredClone(output));
     const summary = this.step.action.type === "web.read"
       ? webReadSummary(output)
-      : `Browser Operator replayed ${output.actions_completed} learned actions and reached ${output.title}.`;
+      : this.step.action.type === "mac.perform"
+        ? `Mac Operator completed ${output.actions_completed} approved action in ${output.app}.`
+        : `Browser Operator replayed ${output.actions_completed} learned actions and reached ${output.title}.`;
     return {
       task_id: request.task_id,
       status: "completed",
       summary,
       limitations: this.step.action.type === "web.read"
-        ? ["Public HTTPS read only; no login, clicks, CAPTCHA or browser session."]
-        : ["Recorded browser actions only; secrets, CAPTCHA, MFA and confirmation-required actions are blocked."],
+        ? [
+          "Public HTTPS read only; no login, clicks, CAPTCHA or browser session.",
+          ...(output.truncated ? ["The response exceeded 1 MB; the result uses the first safely bounded portion."] : []),
+        ]
+        : this.step.action.type === "mac.perform"
+          ? ["Approved applications and typed actions only; the generated local document remains open for human review."]
+          : ["Recorded browser actions only; secrets, CAPTCHA, MFA and confirmation-required actions are blocked."],
       output_references: [{ uri: `urn:neuronet:automation-output:${request.task_id}`, media_type: "application/json" }],
     };
   }
@@ -60,6 +79,13 @@ export class AutomationToolInvoker {
     if (this.step.action?.type === "web.read") return this.webReader.read(this.step.action);
     if (this.step.action?.type === "browser.replay") {
       return this.browserRunner.run(this.step.action.plan, {
+        onAction: this.onProgress,
+        approvedActions: this.approvedActions,
+        visualReview: this.visualReview,
+      });
+    }
+    if (this.step.action?.type === "mac.perform") {
+      return this.macRunner.run(this.step.action.plan, {
         onAction: this.onProgress,
         approvedActions: this.approvedActions,
         visualReview: this.visualReview,

@@ -128,6 +128,7 @@ export function createConsoleServer({
           return sendJson(response, 201, result);
         } catch (error) {
           const status = error?.code === "ai_provider_not_configured" ? 409
+            : error?.code === "ai_capability_unavailable" ? 422
             : ["ai_rate_limited", "ai_providers_unavailable", "ai_provider_unavailable", "ai_timeout"].includes(error?.code) ? 503
               : error?.code === "request_too_large" ? 413 : 400;
           return sendJson(response, status, { error: automationError(error) });

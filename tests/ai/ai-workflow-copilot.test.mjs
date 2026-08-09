@@ -27,6 +27,8 @@ test("AI copilot validates and persists a reviewable draft with provider provena
         provider: "openrouter",
         model: "openrouter/free",
         draft: {
+          supported: true,
+          unsupported_reason: null,
           name: "Daily inventory",
           summary: "Check a public inventory page.",
           schedule: { kind: "daily", time: "09:30" },
@@ -50,6 +52,8 @@ test("AI copilot validates and persists a reviewable draft with provider provena
 
 test("AI draft validator blocks invented actions, unsafe capabilities and non-HTTPS reads", () => {
   const base = {
+    supported: true,
+    unsupported_reason: null,
     name: "Unsafe draft",
     summary: "Unsafe generated plan.",
     schedule: { kind: "manual", time: null },
@@ -59,4 +63,89 @@ test("AI draft validator blocks invented actions, unsafe capabilities and non-HT
   assert.throws(() => validateGeneratedDraft({ ...base, steps: [{ agent: "browser-operator", capability: "browser.operate", action: { type: "click", url: null, match: null } }] }), { code: "invalid_ai_draft" });
   assert.throws(() => validateGeneratedDraft({ ...base, steps: [{ agent: "web-reader", capability: "web.read", action: { type: "web.read", url: "http://example.com", match: null } }] }), { code: "invalid_web_url" });
   assert.throws(() => validateGeneratedDraft({ ...base, steps: [{ agent: "agent-a", capability: "research", action: { type: "none", url: null, match: null } }] }), { code: "invalid_ai_draft" });
+});
+
+test("AI draft validator converts safe public video playback into a constrained browser plan", () => {
+  const draft = validateGeneratedDraft({
+    supported: true,
+    unsupported_reason: null,
+    name: "Play a cat video",
+    summary: "Open the public video page and play its primary video.",
+    schedule: { kind: "manual", time: null },
+    steps: [{ agent: "browser-operator", capability: "browser.operate", action: { type: "browser.play_media", url: "https://www.youtube.com/watch?v=cat", match: null } }],
+    assumptions: [],
+    risks: ["The page may require consent."],
+  });
+  assert.equal(draft.steps[0].action.type, "browser.replay");
+  assert.deepEqual(draft.steps[0].action.plan.actions, [{ type: "play_media", selector: "video", label: "Play primary video", requires_confirmation: false }]);
+  assert.throws(() => validateGeneratedDraft({
+    supported: false,
+    unsupported_reason: "No desktop application agent is installed.",
+    name: "Open Word",
+    summary: "Cannot operate Word.",
+    schedule: { kind: "manual", time: null },
+    steps: [],
+    assumptions: [],
+    risks: [],
+  }), { code: "ai_capability_unavailable" });
+});
+
+test("AI draft validator accepts descriptive agents only for real executable capabilities", () => {
+  const draft = validateGeneratedDraft({
+    supported: true,
+    unsupported_reason: null,
+    name: "Amazon sale search",
+    summary: "Read public Amazon search results.",
+    schedule: { kind: "manual", time: null },
+    steps: [{ agent: "amazon-search-agent", capability: "web.read", action: { type: "web.read", url: "https://www.amazon.com/s?k=computers+on+sale", match: "" } }],
+    assumptions: [],
+    risks: ["Amazon may return a CAPTCHA."],
+  });
+  assert.equal(draft.steps[0].agent, "amazon-search-agent");
+  assert.throws(() => validateGeneratedDraft({
+    supported: true,
+    unsupported_reason: null,
+    name: "Invent unsafe agent",
+    summary: "Attempt an unsupported effect.",
+    schedule: { kind: "manual", time: null },
+    steps: [{ agent: "invented-agent", capability: "research", action: { type: "none", url: null, match: null } }],
+    assumptions: [],
+    risks: [],
+  }), { code: "invalid_ai_draft" });
+});
+
+test("AI draft validator converts document writing into a confirmed typed Mac plan", () => {
+  const draft = validateGeneratedDraft({
+    supported: true,
+    unsupported_reason: null,
+    name: "Mammals summary",
+    summary: "Create a mammals summary in Word.",
+    schedule: { kind: "manual", time: null },
+    steps: [{
+      agent: "mammals-writer",
+      capability: "mac.operate",
+      action: {
+        type: "mac.write_document",
+        url: null,
+        match: null,
+        app: "Microsoft Word",
+        content: "Los mamíferos son animales vertebrados de sangre caliente.",
+      },
+    }],
+    assumptions: ["Microsoft Word is installed."],
+    risks: ["The document remains unsaved."],
+  });
+  assert.equal(draft.steps[0].action.type, "mac.perform");
+  assert.equal(draft.steps[0].action.plan.actions[0].requires_confirmation, true);
+  assert.equal(draft.steps[0].action.plan.actions[0].app, "Microsoft Word");
+  assert.throws(() => validateGeneratedDraft({
+    supported: true,
+    unsupported_reason: null,
+    name: "Terminal command",
+    summary: "Run a command.",
+    schedule: { kind: "manual", time: null },
+    steps: [{ agent: "terminal-agent", capability: "mac.operate", action: { type: "mac.write_document", url: null, match: null, app: "Terminal", content: "whoami" } }],
+    assumptions: [],
+    risks: [],
+  }), { code: "invalid_ai_draft" });
 });

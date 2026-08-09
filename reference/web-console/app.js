@@ -271,7 +271,7 @@ function renderWorkflows() {
   const selected = state.selectedWorkflow ?? workflows[0]?.id ?? "";
   state.selectedWorkflow = selected || null;
   const selectedDefinition = workflows.find((workflow) => workflow.id === selected) ?? null;
-  const isBrowserWorkflow = selectedDefinition?.steps.some((step) => step.action?.type === "browser.replay") ?? false;
+  const isVisualWorkflow = selectedDefinition?.steps.some((step) => ["browser.replay", "mac.perform"].includes(step.action?.type)) ?? false;
   const hasPassedTest = history.some((execution) => execution.workflow_id === selected && execution.trigger === "test" && execution.status === "completed");
   const latestExecution = state.lastExecution?.workflow_id === selected
     ? state.lastExecution
@@ -348,11 +348,11 @@ function renderWorkflows() {
       </div>
       <div class="workflow-actions">
         ${selectedDefinition?.status === "draft"
-          ? `<button class="run-button" id="test-workflow" type="button" ${state.running ? "disabled" : ""}>${state.running ? "Testing…" : isBrowserWorkflow ? "Test Visually" : "Test Draft"}</button><button class="secondary-button" id="approve-workflow" type="button" ${state.running || !hasPassedTest ? "disabled" : ""}>${selectedDefinition.schedule ? "Approve & Schedule" : "Approve Manual Task"}</button>`
+          ? `<button class="run-button" id="test-workflow" type="button" ${state.running ? "disabled" : ""}>${state.running ? "Testing…" : isVisualWorkflow ? "Test Visually" : "Test Draft"}</button><button class="secondary-button" id="approve-workflow" type="button" ${state.running || !hasPassedTest ? "disabled" : ""}>${selectedDefinition.schedule ? "Approve & Schedule" : "Approve Manual Task"}</button>`
           : `<button class="run-button" id="run-workflow" type="button" ${state.running || !workflows.length ? "disabled" : ""}>${state.running ? "Running…" : "Run Workflow"}</button>`}
       </div>
       ${provenance({ kind: "REAL", source: selectedDefinition?.status === "draft" ? "POST /workflows/test" : "POST /workflows/run", explanation: "Execution uses the local Workflow Engine and AipCoreAdapter." })}
-      ${isBrowserWorkflow ? `<p class="workflow-control-note">Visual tests keep the isolated Chrome result open for 10 seconds after the recorded actions finish.</p>` : ""}
+      ${isVisualWorkflow ? `<p class="workflow-control-note">Visual tests keep the browser or approved Mac application visible for review after the action finishes.</p>` : ""}
     </section>
     ${state.streamError ? `<div class="stream-error" role="alert">${escapeHtml(state.streamError)}</div>` : ""}
     <section class="workflow-layout">
@@ -797,7 +797,7 @@ async function cancelLearning() {
 async function executeSelectedWorkflow(endpoint) {
   if (state.running || !state.selectedWorkflow) return;
   const selected = state.automation.workflows.find((workflow) => workflow.id === state.selectedWorkflow);
-  const approvedActions = selected?.steps.flatMap((step) => step.action?.type === "browser.replay"
+  const approvedActions = selected?.steps.flatMap((step) => ["browser.replay", "mac.perform"].includes(step.action?.type)
     ? step.action.plan.actions.map((action, index) => action.requires_confirmation ? index + 1 : null).filter(Boolean)
     : []) ?? [];
   if (approvedActions.length && !window.confirm(`This run contains ${approvedActions.length} action(s) marked for human confirmation. Approve them for this run only?`)) return;

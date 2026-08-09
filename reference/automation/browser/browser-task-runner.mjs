@@ -26,7 +26,12 @@ export class BrowserTaskRunner {
     if (plan?.schema_version !== "browser-plan/0.1") throw new AutomationError("invalid_browser_plan", "Browser plan version is not supported");
     const startUrl = await validatePublicBrowserUrl(plan.start_url, { allowLocal: this.allowLocal, resolver: this.resolver });
     const actions = validateRecordedActions(plan.actions);
-    const browser = await this.browserType.launch({ channel: this.channel, headless: this.headless, slowMo: this.headless ? 0 : 180 });
+    const browser = await this.browserType.launch({
+      channel: this.channel,
+      headless: this.headless,
+      slowMo: this.headless ? 0 : 180,
+      args: ["--autoplay-policy=no-user-gesture-required"],
+    });
     const context = await browser.newContext({ acceptDownloads: false });
     const page = await context.newPage();
     await protectNavigation(page, { allowLocal: this.allowLocal, resolver: this.resolver });
@@ -104,8 +109,27 @@ async function executeAction(page, action) {
   else if (action.type === "select") await locator.selectOption(action.value);
   else if (action.type === "check") await locator.setChecked(action.checked);
   else if (action.type === "press") await locator.press(action.key);
+  else if (action.type === "play_media") await playMedia(page, locator);
   else throw new AutomationError("unsupported_browser_action", `Browser action ${action.type} is not supported`);
   await page.waitForTimeout(100);
+}
+
+async function playMedia(page, locator) {
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      await locator.evaluate(async (element) => {
+        if (!(element instanceof HTMLMediaElement)) throw new Error("Target is not playable media");
+        await element.play();
+      });
+      await page.waitForTimeout(750);
+      const playing = await locator.evaluate((element) => element instanceof HTMLMediaElement && !element.paused && !element.ended);
+      if (playing) return;
+    } catch {
+      // Dynamic media players may replace their video element while loading an ad or stream.
+    }
+    if (attempt < 3) await page.waitForTimeout(750);
+  }
+  throw new AutomationError("browser_media_not_playing", "The browser could not confirm that the video is playing");
 }
 
 async function protectNavigation(page, options) {

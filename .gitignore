@@ -7,6 +7,7 @@ reference/web-console/data/reference-evidence.json
 reference/web-console/data/reference-runs.json
 reference/automation/data/history.json
 reference/automation/data/taught-workflows.json
+reference/automation/data/generated-documents/
 
 # Local environment files
 .env

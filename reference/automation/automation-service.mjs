@@ -128,9 +128,9 @@ export function createDefaultAutomationService(options = {}) {
     ? path.join(path.dirname(definitionsFile), "taught-workflows.json")
     : path.join(automationRoot, "data/taught-workflows.json"));
   const historyFile = options.historyFile ?? path.join(automationRoot, "data/history.json");
-  const { clock, idFactory, agents, adapterFactory, webReader, browserRunner } = options;
+  const { clock, idFactory, agents, adapterFactory, webReader, browserRunner, macRunner, agentProvisioner } = options;
   const store = new JsonWorkflowStore({ definitionsFile, userDefinitionsFile, historyFile });
-  const engine = new WorkflowEngine({ store, clock, idFactory, agents, adapterFactory, webReader, browserRunner });
+  const engine = new WorkflowEngine({ store, clock, idFactory, agents, adapterFactory, webReader, browserRunner, macRunner, agentProvisioner });
   return new AutomationService({ store, engine, clock, idFactory });
 }
 

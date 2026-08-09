@@ -91,3 +91,98 @@ test("workflow definitions reject an empty step list", async () => {
   const service = createDefaultAutomationService(files);
   await assert.rejects(() => service.listWorkflows(), { code: "invalid_workflow" });
 });
+
+test("workflow engine provisions a missing agent only when a real safe executor backs its capability", async () => {
+  const files = await fixture();
+  await writeFile(files.definitionsFile, JSON.stringify({
+    schema_version: "workflow-definitions/0.1",
+    workflows: [{
+      id: "amazon-search",
+      name: "Amazon search",
+      steps: [{
+        agent: "amazon-search-agent",
+        capability: "web.read",
+        action: { type: "web.read", url: "https://www.amazon.com/s?k=computers+on+sale", match: "computer" },
+      }],
+    }],
+  }));
+  const service = createDefaultAutomationService({
+    ...files,
+    webReader: {
+      async read() {
+        return {
+          url: "https://www.amazon.com/s?k=computers+on+sale",
+          title: "Amazon computers on sale",
+          checked_at: "2026-08-09T00:00:00.000Z",
+          match: "computer",
+          match_found: true,
+          occurrences: 4,
+          excerpt: "Computers on sale",
+          content_sha256: "a".repeat(64),
+          bytes: 1_048_576,
+          truncated: true,
+        };
+      },
+    },
+  });
+
+  const events = [];
+  const execution = await service.run("amazon-search", { onEvent: (event) => events.push(event) });
+  assert.equal(execution.status, "completed");
+  assert.equal(execution.steps[0].agent_id, "amazon-search-agent");
+  assert.equal(execution.steps[0].agent_provisioned, true);
+  assert.equal(execution.steps[0].output.truncated, true);
+  assert.equal(events.some((event) => event.event_type === "agent.provisioned" && event.agent_id === "amazon-search-agent"), true);
+});
+
+test("workflow engine refuses to invent an agent without an installed executor", async () => {
+  const files = await fixture();
+  await writeFile(files.definitionsFile, JSON.stringify({
+    schema_version: "workflow-definitions/0.1",
+    workflows: [{ id: "unsafe", name: "Unsafe", steps: [{ agent: "desktop-agent", capability: "desktop.control" }] }],
+  }));
+  const execution = await createDefaultAutomationService(files).run("unsafe");
+  assert.equal(execution.status, "failed");
+  assert.equal(execution.result.code, "capability_unavailable");
+  assert.deepEqual(execution.messages, []);
+});
+
+test("workflow engine provisions a confirmed Mac document agent backed by the real runner interface", async () => {
+  const files = await fixture();
+  await writeFile(files.definitionsFile, JSON.stringify({
+    schema_version: "workflow-definitions/0.1",
+    workflows: [{
+      id: "mammals-document",
+      name: "Mammals document",
+      steps: [{
+        agent: "mammals-writer",
+        capability: "mac.operate",
+        action: {
+          type: "mac.perform",
+          plan: {
+            schema_version: "mac-plan/0.1",
+            actions: [{ type: "write_document", app: "Microsoft Word", content: "Resumen de mamíferos", label: "Write summary", requires_confirmation: true }],
+          },
+        },
+      }],
+    }],
+  }));
+  let calls = 0;
+  const service = createDefaultAutomationService({
+    ...files,
+    agents: [],
+    macRunner: {
+      async run(_plan, options) {
+        calls += 1;
+        assert.deepEqual(options.approvedActions, [1]);
+        await options.onAction({ event_type: "mac.action_completed", app: "Microsoft Word" });
+        return { app: "Microsoft Word", actions_completed: 1, actions: [], checked_at: "2026-08-09T00:00:00.000Z" };
+      },
+    },
+  });
+  const execution = await service.run("mammals-document", { approvedActions: [1] });
+  assert.equal(execution.status, "completed");
+  assert.equal(execution.steps[0].agent_id, "mammals-writer");
+  assert.equal(execution.steps[0].agent_provisioned, true);
+  assert.equal(calls, 1);
+});

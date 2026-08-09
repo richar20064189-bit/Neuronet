@@ -34,7 +34,7 @@ La consola puede convertir una instrucción en un borrador de workflow mediante 
 
 Ejecuta `npm start`, abre `http://localhost:3000`, configura una clave en **Settings** y crea la propuesta desde **Workflows**. En macOS, las claves introducidas en la interfaz se protegen en el Llavero del sistema y permanecen disponibles después de reiniciar NeuroNet; nunca se escriben en el navegador, repositorio, workflows, historial ni evidencia. En otros sistemas permanecen solamente en memoria. También pueden proporcionarse al iniciar el servidor mediante `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `CEREBRAS_API_KEY`, `GEMINI_API_KEY`, `MISTRAL_API_KEY` o `GITHUB_MODELS_TOKEN`.
 
-La IA solo propone pasos compatibles con los agentes existentes. Todo borrador debe superar una ejecución de prueba y recibir aprobación humana antes de activarse o programarse.
+La IA solo propone pasos respaldados por ejecutores locales reales. Puede leer páginas públicas, reproducir el video HTML principal de una página pública mediante el operador visual aislado y crear un documento local que abre en Microsoft Word o TextEdit después de una confirmación humana por ejecución. Para esas capacidades seguras, puede nombrar un agente especializado y NeuroNet lo aprovisiona automáticamente sobre el ejecutor correspondiente. Si una solicitud necesita una capacidad no instalada, la consola la rechaza explícitamente en lugar de crear un agente o workflow que finja haberla ejecutado. Todo borrador debe superar una ejecución de prueba y recibir aprobación humana antes de activarse o programarse.
 
 ## Siguiente fase
 

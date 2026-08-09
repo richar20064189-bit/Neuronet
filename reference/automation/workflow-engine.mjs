@@ -2,28 +2,33 @@ import { randomUUID } from "node:crypto";
 import { AipCoreAdapter } from "../aip/aip-core-adapter.mjs";
 import { sanitize } from "../aip/sanitize.mjs";
 import { referenceAgents } from "../kernel/reference-agents.mjs";
-import { AutomationToolInvoker, browserOperatorAgent, webReaderAgent } from "./automation-tool-invoker.mjs";
+import { AutomationToolInvoker, browserOperatorAgent, macOperatorAgent, webReaderAgent } from "./automation-tool-invoker.mjs";
 import { SafeWebReader } from "./web-reader.mjs";
 import { BrowserTaskRunner } from "./browser/browser-task-runner.mjs";
+import { MacTaskRunner } from "./mac/mac-task-runner.mjs";
 import { AutomationError } from "./workflow-store.mjs";
+import { CapabilityAgentProvisioner } from "./capability-agent-provisioner.mjs";
 
 export class WorkflowEngine {
   constructor({
     store,
-    agents = [...referenceAgents, webReaderAgent, browserOperatorAgent],
+    agents = [...referenceAgents, webReaderAgent, browserOperatorAgent, macOperatorAgent],
     idFactory = randomUUID,
     clock = () => new Date().toISOString(),
     adapterFactory,
     webReader = new SafeWebReader(),
     browserRunner = new BrowserTaskRunner(),
+    macRunner = new MacTaskRunner(),
+    agentProvisioner = new CapabilityAgentProvisioner(),
   }) {
     this.store = store;
     this.agents = structuredClone(agents);
     this.idFactory = idFactory;
     this.clock = clock;
+    this.agentProvisioner = agentProvisioner;
     this.adapterFactory = adapterFactory ?? ((agent, step, { onProgress, approvedActions, visualReview } = {}) => new AipCoreAdapter({
       agents: [agent],
-      ...(step.action ? { invocation: new AutomationToolInvoker({ step, webReader, browserRunner, onProgress, approvedActions, visualReview }) } : {}),
+      ...(step.action ? { invocation: new AutomationToolInvoker({ step, webReader, browserRunner, macRunner, onProgress, approvedActions, visualReview }) } : {}),
     }));
   }
 
@@ -68,7 +73,16 @@ export class WorkflowEngine {
 
     try {
       for (const [index, step] of workflow.steps.entries()) {
-        const agent = this.#resolveAgent(step);
+        const resolution = this.#resolveAgent(step);
+        const agent = resolution.agent;
+        if (resolution.provisioned) {
+          this.agents.push(structuredClone(agent));
+          await emit("agent.provisioned", {
+            agent_id: agent.agent_id,
+            capability: step.capability,
+            endpoint: agent.endpoint,
+          });
+        }
         const stepRecord = {
           index: index + 1,
           agent_id: agent.agent_id,
@@ -76,6 +90,7 @@ export class WorkflowEngine {
           task_id: null,
           status: "running",
           result: null,
+          ...(resolution.provisioned ? { agent_provisioned: true } : {}),
         };
         execution.steps.push(stepRecord);
         await emit("workflow.step_started", {
@@ -152,13 +167,12 @@ export class WorkflowEngine {
   }
 
   #resolveAgent(step) {
-    const agent = this.agents.find((candidate) => candidate.agent_id === step.agent);
-    if (!agent) throw new AutomationError("agent_not_found", `Agent ${step.agent} was not found`);
+    const { agent, provisioned } = this.agentProvisioner.resolve(step, this.agents);
     if (agent.availability !== "available") throw new AutomationError("agent_unavailable", `Agent ${step.agent} is unavailable`);
     if (!agent.capabilities.includes(step.capability)) {
       throw new AutomationError("capability_unavailable", `Agent ${step.agent} does not declare ${step.capability}`);
     }
-    return agent;
+    return { agent, provisioned };
   }
 
   #taskRequest({ workflow, step, agent, correlationId, index }) {
@@ -166,6 +180,8 @@ export class WorkflowEngine {
       ? `Read ${step.action.url}${step.action.match ? ` and find “${step.action.match}”` : ""}`
       : step.action?.type === "browser.replay"
         ? `Replay ${step.action.plan.actions.length} approved browser actions from ${step.action.plan.start_url}`
+        : step.action?.type === "mac.perform"
+          ? `Perform ${step.action.plan.actions.length} approved macOS application actions`
         : `Execute ${workflow.name} step ${index + 1} with ${agent.name}`;
     return {
       aip_version: "aip/0.1",
