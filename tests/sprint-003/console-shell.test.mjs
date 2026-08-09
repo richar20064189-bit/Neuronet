@@ -46,7 +46,7 @@ test("navigation exposes every Sprint 003 shell route", async () => {
   const routes = ["overview", "agents", "tasks", "evidence", "inspector", "conformance", "settings"];
   for (const route of routes) assert.match(html, new RegExp(`href=["']#${route}["']`));
   for (const label of ["Overview", "Agents", "Tasks", "Evidence", "AIP Inspector", "Conformance", "Settings"]) assert.match(html, new RegExp(`>${label}<`));
-  assert.match(html, /Coming soon/);
+  assert.match(html, /<span class="nav-badge">AI<\/span>/);
 });
 
 test("Overview preserves required modules and explicit provenance", async () => {
@@ -76,7 +76,7 @@ test("browser shell has no external resources or external network clients", asyn
   assert.doesNotMatch(`${script}\n${server}`, /from\s+["'][^"']*reference\/(?:aip|kernel)\//);
 });
 
-test("npm start preserves test and conformance workflows without new dependencies", async () => {
+test("npm start preserves test and conformance workflows with only approved dependencies", async () => {
   const manifest = JSON.parse(await readFile(projectFile("package.json"), "utf8"));
   assert.equal(manifest.scripts.start, "node reference/web-console/server.mjs");
   assert.match(manifest.scripts.test, /tests\/sprint-001\/core-flow\.test\.mjs/);
@@ -84,5 +84,5 @@ test("npm start preserves test and conformance workflows without new dependencie
   assert.match(manifest.scripts.test, /tests\/sprint-003\/\*\.test\.mjs/);
   assert.match(manifest.scripts.test, /tests\/sprint-004\/\*\.test\.mjs/);
   assert.equal(manifest.scripts.conformance, "node conformance/runner/run-conformance.mjs");
-  assert.deepEqual(manifest.dependencies, { ajv: "8.17.1" });
+  assert.deepEqual(manifest.dependencies, { ajv: "8.17.1", playwright: "1.55.1" });
 });

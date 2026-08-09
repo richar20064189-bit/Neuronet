@@ -1,5 +1,6 @@
 const ROUTES = {
   overview: { label: "Overview", eyebrow: "System overview" },
+  workflows: { label: "Workflows", eyebrow: "Automation engine" },
   agents: { label: "Agents", eyebrow: "Local registry" },
   tasks: { label: "Tasks", eyebrow: "Task operations" },
   evidence: { label: "Evidence", eyebrow: "Audit trail" },
@@ -10,6 +11,40 @@ const ROUTES = {
 
 const state = {
   snapshot: null,
+  automation: {
+    workflows: [],
+    history: [],
+    metrics: { running: 0, completed_today: 0, failed_today: 0, average_duration_ms: 0, last_execution: null },
+  },
+  learning: { status: "idle", session: null },
+  computer: { platform: "unknown", available: false, accessibility: false, screen_recording: "test_required", allowed_apps: [], policy: "computer-control/0.1" },
+  computerBusy: false,
+  computerNotice: null,
+  learningAction: false,
+  ai: { status: "not_configured", persistence: "memory_only", providers: [] },
+  aiBusy: false,
+  aiNotice: null,
+  aiAnalysis: null,
+  aiInstruction: "",
+  aiProvider: "auto",
+  aiConfigDraft: { provider: "openrouter", model: "openrouter/free" },
+  selectedWorkflow: null,
+  running: false,
+  liveTimeline: [],
+  streamError: null,
+  workflowNotice: null,
+  lastExecution: null,
+  teachDraft: {
+    name: "",
+    url: "",
+    match: "",
+    schedule_time: "08:00",
+  },
+  learningDraft: {
+    name: "",
+    start_url: "",
+    schedule_time: "08:00",
+  },
   loading: true,
   error: null,
 };
@@ -46,6 +81,13 @@ function formatDate(value) {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(date);
+}
+
+function formatDuration(value) {
+  const milliseconds = Number(value);
+  if (!Number.isFinite(milliseconds)) return "Not available";
+  if (milliseconds < 1000) return `${milliseconds} ms`;
+  return `${(milliseconds / 1000).toFixed(2)} s`;
 }
 
 function statusBadge(value) {
@@ -130,7 +172,7 @@ function renderOverview(snapshot) {
     : `<div class="empty-state empty-state--inline"><span class="empty-glyph" aria-hidden="true">00</span><div><h3>No events stored</h3><p>The local evidence source is readable and currently empty.</p></div></div>`;
 
   pageContent.innerHTML = `
-    ${pageHeader("overview", "Live local visibility with explicit provenance and no external services.", snapshot.system.provenance)}
+    ${pageHeader("overview", "Local operational visibility with explicit provenance and controlled web reads.", snapshot.system.provenance)}
 
     <section class="release-banner" aria-labelledby="release-title">
       <div class="release-copy">
@@ -153,6 +195,20 @@ function renderOverview(snapshot) {
       ${metricCard("Conformance", snapshot.metrics.conformance, "Latest runner report")}
     </section>
 
+    <section class="section-block" aria-labelledby="automation-metrics-title">
+      <div class="section-heading">
+        <div><p class="eyebrow">Automation engine</p><h2 id="automation-metrics-title">Live workflow operations</h2></div>
+        ${provenance({ kind: "DERIVED", source: "/workflows/history", explanation: "Calculated from local workflow history and current in-process executions." })}
+      </div>
+      <div class="metrics-grid automation-metrics">
+        ${automationMetric("Running workflows", state.automation.metrics.running, "Current local executions")}
+        ${automationMetric("Completed today", state.automation.metrics.completed_today, "Terminal local history")}
+        ${automationMetric("Failed today", state.automation.metrics.failed_today, "Terminal local history")}
+        ${automationMetric("Average duration", formatDuration(state.automation.metrics.average_duration_ms), "Persisted executions")}
+        ${automationMetric("Last execution", state.automation.metrics.last_execution ? formatDate(state.automation.metrics.last_execution) : "None", "Newest history record")}
+      </div>
+    </section>
+
     <section class="section-block" aria-labelledby="modules-title">
       <div class="section-heading">
         <div><p class="eyebrow">Reference modules</p><h2 id="modules-title">Operational surface</h2></div>
@@ -173,6 +229,17 @@ function renderOverview(snapshot) {
       <div class="provenance-note__icon" aria-hidden="true">i</div>
       <div><strong>Every operational value declares its origin</strong><p>REAL values are read from local artifacts. DERIVED values are summaries of those inputs. Historical records are never represented as AIP Core certification.</p></div>
     </aside>`;
+}
+
+function automationMetric(label, value, detail) {
+  return metricCard(label, {
+    value,
+    provenance: {
+      kind: "DERIVED",
+      source: "/workflows/history",
+      explanation: "Computed by the local Automation Service; no browser-side protocol decision is made.",
+    },
+  }, detail);
 }
 
 function metricCard(label, metric, detail) {
@@ -200,6 +267,201 @@ function renderAgents(snapshot) {
     <div class="collection-summary"><span>${snapshot.agents.length} records</span>${provenance(snapshot.metrics.agents.provenance)}</div>
     <section class="agent-grid" aria-label="Registered agents">${rows}</section>
     ${boundary("Registry data is read from reference declarations. The Console cannot add, edit, rank or invoke agents.")}`;
+}
+
+function renderWorkflows() {
+  const { workflows, history } = state.automation;
+  const selected = state.selectedWorkflow ?? workflows[0]?.id ?? "";
+  state.selectedWorkflow = selected || null;
+  const selectedDefinition = workflows.find((workflow) => workflow.id === selected) ?? null;
+  const isVisualWorkflow = selectedDefinition?.steps.some((step) => ["browser.replay", "mac.perform", "computer.perform"].includes(step.action?.type)) ?? false;
+  const hasPassedTest = history.some((execution) => execution.workflow_id === selected && execution.trigger === "test" && execution.status === "completed");
+  const latestExecution = state.lastExecution?.workflow_id === selected
+    ? state.lastExecution
+    : history.find((execution) => execution.workflow_id === selected);
+  const latestOutput = latestExecution?.steps?.findLast((step) => step.output)?.output;
+  const learningSession = state.learning.session;
+  const timeline = state.liveTimeline.length
+    ? `<ol class="workflow-timeline">${state.liveTimeline.map((event) => `
+        <li class="timeline-event timeline-event--${escapeHtml(event.event_type.replaceAll(".", "-"))}">
+          <span class="timeline-marker" aria-hidden="true"></span>
+          <div><strong>${escapeHtml(event.event_type)}</strong><span>${escapeHtml(event.agent_id ?? event.message?.sender ?? event.workflow_id ?? "Automation Engine")}</span></div>
+          <time datetime="${escapeHtml(event.recorded_at)}">${escapeHtml(formatDate(event.recorded_at))}</time>
+        </li>`).join("")}</ol>`
+    : emptyState("No active timeline", "Run a workflow to stream task.request, task.accepted and task.result events here.");
+  const logs = state.liveTimeline.length
+    ? state.liveTimeline.map((event) => `<div class="console-line"><time>${escapeHtml(new Date(event.recorded_at).toLocaleTimeString())}</time><span>${escapeHtml(event.event_type)}</span><code>${escapeHtml(event.message?.task_id ?? event.execution_id ?? "")}</code></div>`).join("")
+    : `<div class="console-line console-line--muted"><time>--:--</time><span>Waiting for a local workflow execution</span></div>`;
+  const historyRows = history.map((execution) => [
+    `<time datetime="${escapeHtml(execution.started_at)}">${escapeHtml(formatDate(execution.started_at))}</time>`,
+    escapeHtml(execution.workflow_name ?? execution.workflow_id),
+    statusBadge(execution.status),
+    escapeHtml(formatDuration(execution.duration_ms)),
+    escapeHtml(execution.result?.summary ?? execution.result?.code ?? "No result"),
+    provenance({ kind: "REAL", source: "reference/automation/data/history.json", explanation: "Persisted local workflow execution." }),
+  ]);
+
+  pageContent.innerHTML = `
+    ${pageHeader("workflows", "Run persisted workflows through real local AIP Core message lifecycles.", {
+      kind: "REAL",
+      source: "reference/automation/data/workflows.json",
+      explanation: "Workflow definitions loaded by the local Automation Service.",
+    })}
+    ${renderAiCopilotPanel()}
+    <section class="learning-panel" aria-labelledby="learning-title">
+      <div class="learning-panel__intro">
+        <p class="eyebrow">Task Learning Engine</p>
+        <h2 id="learning-title">Teach by demonstration</h2>
+        <p>Open an isolated Chrome window, perform the process once, then let NeuroNet convert the recorded actions into a reviewable workflow.</p>
+        ${provenance({ kind: "REAL", source: "local Playwright recorder", explanation: "Records supported DOM actions in an isolated browser context." })}
+      </div>
+      ${learningSession ? `<div class="learning-session" role="status">
+        <div><span class="recording-pulse" aria-hidden="true"></span><p class="eyebrow">Recording now</p><h3>${escapeHtml(learningSession.name)}</h3><a href="${escapeHtml(learningSession.current_url ?? learningSession.start_url)}" target="_blank" rel="noreferrer">${escapeHtml(learningSession.current_url ?? learningSession.start_url)}</a></div>
+        <strong>${escapeHtml(learningSession.action_count)} actions</strong>
+        <ol>${learningSession.actions.length ? learningSession.actions.map((action, index) => `<li><b>${index + 1}</b><span>${escapeHtml(action.type)}</span><small>${escapeHtml(action.label || action.selector)}</small>${action.requires_confirmation ? `<em>confirmation required</em>` : ""}${action.secret_required ? `<em>secret blocked</em>` : ""}</li>`).join("") : `<li class="learning-session__empty">Use the Chrome window to begin demonstrating the task.</li>`}</ol>
+        <div class="learning-session__actions"><button class="run-button" id="finish-learning" type="button" ${state.learningAction || !learningSession.action_count ? "disabled" : ""}>${state.learningAction ? "Finishing…" : "Finish & Create Draft"}</button><button class="secondary-button" id="cancel-learning" type="button" ${state.learningAction ? "disabled" : ""}>Cancel</button></div>
+      </div>` : `<form id="learning-form" class="learning-form">
+        <label><span>Task name</span><input name="name" required maxlength="100" value="${escapeHtml(state.learningDraft.name)}" placeholder="Collect the daily operations report" /></label>
+        <label class="learning-form__wide"><span>Starting HTTPS page</span><input name="start_url" type="url" required value="${escapeHtml(state.learningDraft.start_url)}" placeholder="https://example.com/dashboard" /></label>
+        <label><span>Run every day at</span><input name="schedule_time" type="time" required value="${escapeHtml(state.learningDraft.schedule_time)}" /></label>
+        <button class="run-button" type="submit" ${state.learningAction ? "disabled" : ""}>${state.learningAction ? "Opening Chrome…" : "Start Teaching"}</button>
+      </form>`}
+      <p class="learning-safety">Passwords are never recorded. CAPTCHA, MFA and destructive or transactional actions remain blocked for human confirmation.</p>
+    </section>
+    <section class="teach-panel" aria-labelledby="teach-title">
+      <div class="teach-panel__intro">
+        <p class="eyebrow">Teach NeuroNet</p>
+        <h2 id="teach-title">Show the daily web task</h2>
+        <p>Describe what to watch once. NeuroNet creates a draft, runs a real test and only schedules it after your approval.</p>
+        ${provenance({ kind: "REAL", source: "POST /workflows/teach", explanation: "Creates a persisted local draft; no task is activated silently." })}
+      </div>
+      <form id="teach-workflow-form" class="teach-form">
+        <label><span>Process name</span><input name="name" required maxlength="100" value="${escapeHtml(state.teachDraft.name)}" placeholder="Daily competitor price check" /></label>
+        <label class="teach-form__wide"><span>Public HTTPS page</span><input name="url" type="url" required value="${escapeHtml(state.teachDraft.url)}" placeholder="https://example.com/pricing" /></label>
+        <label><span>Text to monitor</span><input name="match" maxlength="200" value="${escapeHtml(state.teachDraft.match)}" placeholder="Out of stock" /></label>
+        <label><span>Run every day at</span><input name="schedule_time" type="time" required value="${escapeHtml(state.teachDraft.schedule_time)}" /></label>
+        <button class="run-button teach-submit" type="submit">Create Draft</button>
+      </form>
+    </section>
+    ${state.workflowNotice ? `<div class="workflow-notice" role="status">${escapeHtml(state.workflowNotice)}</div>` : ""}
+    <section class="workflow-control-panel">
+      <div>
+        <label for="workflow-select">Workflow definition</label>
+        <select id="workflow-select" ${state.running ? "disabled" : ""}>${workflows.map((workflow) => `<option value="${escapeHtml(workflow.id)}" ${workflow.id === selected ? "selected" : ""}>${escapeHtml(workflow.name)} · ${workflow.steps.length} steps</option>`).join("")}</select>
+      </div>
+      <div class="workflow-actions">
+        ${selectedDefinition?.status === "draft"
+          ? `<button class="run-button" id="test-workflow" type="button" ${state.running ? "disabled" : ""}>${state.running ? "Testing…" : isVisualWorkflow ? "Test Visually" : "Test Draft"}</button><button class="secondary-button" id="approve-workflow" type="button" ${state.running || !hasPassedTest ? "disabled" : ""}>${selectedDefinition.schedule ? "Approve & Schedule" : "Approve Manual Task"}</button>`
+          : `<button class="run-button" id="run-workflow" type="button" ${state.running || !workflows.length ? "disabled" : ""}>${state.running ? "Running…" : "Run Workflow"}</button>`}
+      </div>
+      ${provenance({ kind: "REAL", source: selectedDefinition?.status === "draft" ? "POST /workflows/test" : "POST /workflows/run", explanation: "Execution uses the local Workflow Engine and AipCoreAdapter." })}
+      ${isVisualWorkflow ? `<p class="workflow-control-note">Visual tests keep the browser or approved Mac application visible for review after the action finishes.</p>` : ""}
+    </section>
+    ${state.streamError ? `<div class="stream-error" role="alert">${escapeHtml(state.streamError)}</div>` : ""}
+    <section class="workflow-layout">
+      <article class="data-panel timeline-panel">
+        <div class="section-heading section-heading--compact"><div><p class="eyebrow">Live execution</p><h2>Timeline</h2></div>${provenance({ kind: "REAL", source: "POST /workflows/run NDJSON", explanation: "Events emitted while the local engine runs." })}</div>
+        ${timeline}
+      </article>
+      <article class="data-panel definitions-panel">
+        <div class="section-heading section-heading--compact"><div><p class="eyebrow">Definitions</p><h2>Sequential steps</h2></div>${provenance({ kind: "REAL", source: "reference/automation/data/workflows.json" })}</div>
+        ${workflows.map((workflow) => `<div class="workflow-definition ${workflow.id === selected ? "is-selected" : ""}"><div class="workflow-definition__title"><strong>${escapeHtml(workflow.name)}</strong>${statusBadge(workflow.status)}</div><code>${escapeHtml(workflow.id)}</code>${workflow.schedule ? `<small>Daily ${escapeHtml(workflow.schedule.time)} · ${escapeHtml(workflow.schedule.timezone)}</small>` : ""}${workflow.ai_generation ? `<small class="ai-generated-label">AI draft · ${escapeHtml(workflow.ai_generation.provider)} / ${escapeHtml(workflow.ai_generation.model)}</small>` : ""}<div>${workflow.steps.map((step, index) => `<span><b>${index + 1}</b>${escapeHtml(step.agent)} · ${escapeHtml(step.capability)}</span>`).join("")}</div></div>`).join("")}
+      </article>
+    </section>
+    ${latestOutput?.title ? `<section class="web-result" aria-labelledby="web-result-title">
+      <div><p class="eyebrow">Latest verified output</p><h2 id="web-result-title">${escapeHtml(latestOutput.title)}</h2><a href="${escapeHtml(latestOutput.url)}" target="_blank" rel="noreferrer">${escapeHtml(latestOutput.url)}</a></div>
+      <div class="web-result__status">${latestOutput.match ? statusBadge(latestOutput.match_found ? "found" : "not found") : statusBadge("captured")}<strong>${latestOutput.occurrences ?? "—"}</strong><span>occurrences</span></div>
+      <p>${escapeHtml(latestOutput.excerpt)}</p>
+      <code>SHA-256 ${escapeHtml(latestOutput.content_sha256)}</code>
+      ${provenance({ kind: "REAL", source: "workflow execution history", explanation: "Output captured by the local Web Reader agent." })}
+    </section>` : latestOutput?.actions ? `<section class="computer-result" aria-labelledby="computer-result-title">
+      <div><p class="eyebrow">Latest computer execution</p><h2 id="computer-result-title">${escapeHtml(latestOutput.actions_completed)} typed actions completed</h2><p>Each action was checked against the local allowlist and recorded in the workflow timeline.</p></div>
+      <ol>${latestOutput.actions.map((action) => `<li><b>${escapeHtml(action.index)}</b><span>${escapeHtml(action.label)}</span><code>${escapeHtml(action.type)}${action.app ? ` · ${action.app}` : ""}</code>${statusBadge(action.status)}</li>`).join("")}</ol>
+      ${provenance({ kind: "REAL", source: "local Computer Controller", explanation: "Typed actions executed locally after per-run approval." })}
+    </section>` : ""}
+    <section class="event-console" aria-label="Workflow event log">
+      <div class="event-console__header"><span>EVENT LOG</span><span>LOCAL · LIVE</span></div>
+      <div class="event-console__body" aria-live="polite">${logs}</div>
+    </section>
+    <section class="section-block" aria-labelledby="workflow-history-title">
+      <div class="section-heading"><div><p class="eyebrow">Durable local state</p><h2 id="workflow-history-title">Workflow history</h2></div>${provenance({ kind: "REAL", source: "reference/automation/data/history.json", explanation: "Stored locally and retained across server restarts." })}</div>
+      ${historyRows.length ? dataTable(["Date", "Workflow", "Status", "Duration", "Result", "Origin"], historyRows, "Workflow history") : emptyState("No workflow history", "Completed and failed runs will remain here after restart.")}
+    </section>
+    ${boundary("Automation runs locally and sequentially. Learned workflows replay only recorded actions in an isolated browser. Passwords, CAPTCHA, MFA and confirmation-required actions remain blocked.")}`;
+
+  document.querySelector("#workflow-select")?.addEventListener("change", (event) => {
+    state.selectedWorkflow = event.target.value;
+    renderWorkflows();
+  });
+  const teachForm = document.querySelector("#teach-workflow-form");
+  teachForm?.addEventListener("input", captureTeachDraft);
+  teachForm?.addEventListener("submit", teachWorkflow);
+  const learningForm = document.querySelector("#learning-form");
+  learningForm?.addEventListener("input", captureLearningDraft);
+  learningForm?.addEventListener("submit", startLearning);
+  document.querySelector("#finish-learning")?.addEventListener("click", finishLearning);
+  document.querySelector("#cancel-learning")?.addEventListener("click", cancelLearning);
+  document.querySelector("#run-workflow")?.addEventListener("click", () => executeSelectedWorkflow("/workflows/run"));
+  document.querySelector("#test-workflow")?.addEventListener("click", () => executeSelectedWorkflow("/workflows/test"));
+  document.querySelector("#approve-workflow")?.addEventListener("click", approveSelectedWorkflow);
+  const aiDraftForm = document.querySelector("#ai-draft-form");
+  aiDraftForm?.addEventListener("input", captureAiDraft);
+  aiDraftForm?.addEventListener("change", captureAiDraft);
+  aiDraftForm?.addEventListener("submit", createAiWorkflowDraft);
+}
+
+function renderAiCopilotPanel() {
+  const configured = state.ai.providers.filter((provider) => provider.configured);
+  const options = [
+    `<option value="auto" ${state.aiProvider === "auto" ? "selected" : ""}>Automatic fallback</option>`,
+    ...configured.map((provider) => `<option value="${escapeHtml(provider.id)}" ${state.aiProvider === provider.id ? "selected" : ""}>${escapeHtml(provider.label)} · ${escapeHtml(provider.model)}</option>`),
+  ].join("");
+  const providerState = configured.length
+    ? configured.map((provider) => `<span class="ai-provider-chip"><i aria-hidden="true"></i>${escapeHtml(provider.label)}<small>${escapeHtml(provider.model)}</small></span>`).join("")
+    : `<a class="ai-settings-link" href="#settings">Configure a free cloud provider in Settings</a>`;
+  const analysis = state.aiAnalysis ? `<div class="ai-analysis">
+    <div><p class="eyebrow">Generated plan</p><strong>${escapeHtml(state.aiAnalysis.summary)}</strong></div>
+    ${state.aiAnalysis.assumptions.length ? `<div><span>Assumptions</span><ul>${state.aiAnalysis.assumptions.map((entry) => `<li>${escapeHtml(entry)}</li>`).join("")}</ul></div>` : ""}
+    ${state.aiAnalysis.risks.length ? `<div><span>Risks</span><ul>${state.aiAnalysis.risks.map((entry) => `<li>${escapeHtml(entry)}</li>`).join("")}</ul></div>` : ""}
+  </div>` : "";
+  return `<section class="ai-copilot-panel" aria-labelledby="ai-copilot-title">
+    <div class="ai-copilot-panel__intro">
+      <div><p class="eyebrow">NeuroNet AI Copilot</p><h2 id="ai-copilot-title">Describe the automation</h2></div>
+      ${provenance({ kind: "REAL", source: "configured cloud AI provider", explanation: "The provider generates a draft; NeuroNet validates it before persistence." })}
+      <p>Write the outcome you want in plain language. AI proposes only supported steps; it cannot activate or execute the draft.</p>
+      <div class="ai-provider-list">${providerState}</div>
+    </div>
+    <form id="ai-draft-form" class="ai-draft-form">
+      <label><span>Free provider</span><select name="provider" ${!configured.length || state.aiBusy ? "disabled" : ""}>${options}</select></label>
+      <label class="ai-draft-form__instruction"><span>What should NeuroNet automate?</span><textarea name="instruction" required minlength="10" maxlength="4000" placeholder="Every day at 08:00, read https://example.com/pricing and tell me if Out of stock appears">${escapeHtml(state.aiInstruction)}</textarea></label>
+      <button class="run-button" type="submit" ${!configured.length || state.aiBusy ? "disabled" : ""}>${state.aiBusy ? "Generating safe draft…" : "Generate AI Draft"}</button>
+    </form>
+    ${state.aiNotice ? `<div class="ai-notice" role="status">${escapeHtml(state.aiNotice)}</div>` : ""}
+    ${analysis}
+    <p class="ai-safety">The description is sent to the selected cloud provider. Never include passwords, tokens, customer secrets or personal data. Every AI draft must pass a real test before approval.</p>
+  </section>`;
+}
+
+function captureTeachDraft(event) {
+  const field = event.target;
+  if (!(field instanceof HTMLInputElement) || !(field.name in state.teachDraft)) return;
+  state.teachDraft[field.name] = field.value;
+}
+
+function captureLearningDraft(event) {
+  const field = event.target;
+  if (!(field instanceof HTMLInputElement) || !(field.name in state.learningDraft)) return;
+  state.learningDraft[field.name] = field.value;
+}
+
+function captureAiDraft(event) {
+  const field = event.target;
+  if (field?.name === "instruction") state.aiInstruction = field.value;
+  if (field?.name === "provider") state.aiProvider = field.value;
+}
+
+function isTeachFormActive() {
+  return ["#teach-workflow-form", "#learning-form", "#ai-draft-form", "#ai-config-form"].some((selector) => document.querySelector(selector)?.contains(document.activeElement));
 }
 
 function renderTasks(snapshot) {
@@ -311,21 +573,56 @@ function reportMetric(label, value, source) {
 }
 
 function renderSettings() {
+  const credentialsPersist = state.ai.persistence === "macos_keychain";
+  const selectedProvider = state.ai.providers.find((provider) => provider.id === state.aiConfigDraft.provider) ?? state.ai.providers[0];
+  if (selectedProvider && !state.aiConfigDraft.provider) state.aiConfigDraft.provider = selectedProvider.id;
+  const providerOptions = state.ai.providers.map((provider) => `<option value="${escapeHtml(provider.id)}" ${provider.id === state.aiConfigDraft.provider ? "selected" : ""}>${escapeHtml(provider.label)}</option>`).join("");
+  const providerCards = state.ai.providers.map((provider) => `<article class="ai-provider-card ${provider.configured ? "is-configured" : ""}">
+    <div><strong>${escapeHtml(provider.label)}</strong>${statusBadge(provider.configured ? "configured" : "not configured")}</div>
+    <code>${escapeHtml(provider.model)}</code>
+    <p>${escapeHtml(provider.free_tier)}</p>
+    ${provider.configured ? `<button class="secondary-button ai-disconnect" type="button" data-provider="${escapeHtml(provider.id)}" ${state.aiBusy ? "disabled" : ""}>Disconnect session key</button>` : ""}
+  </article>`).join("");
   pageContent.innerHTML = `
-    ${pageHeader("settings", "Configuration controls remain intentionally unavailable.", {
-      kind: "MOCK",
-      source: "Reserved UI surface",
-      explanation: "No settings data or writable configuration exists in Sprint 004.",
+    ${pageHeader("settings", "Configure local Computer Control and cloud AI providers for the Workflow Copilot.", {
+      kind: "REAL",
+      source: "GET /computer/status and GET /ai/status",
+      explanation: "Reports local permissions and credential presence without returning secrets or screen content.",
     })}
-    <section class="placeholder-panel">
-      <div class="placeholder-code" aria-hidden="true">ST</div>
-      <div class="placeholder-copy">
-        ${provenance({ kind: "MOCK", source: "Reserved UI surface", explanation: "No configuration is connected." })}
-        <h2>Settings are coming soon</h2>
-        <p>This local Console has no accounts, cloud environment or writable settings.</p>
+    <section class="computer-settings-panel" aria-labelledby="computer-control-title">
+      <div class="section-heading"><div><p class="eyebrow">Local macOS integration</p><h2 id="computer-control-title">Computer Control</h2></div>${statusBadge(state.computer.available ? "available" : "unavailable")}</div>
+      <p class="computer-settings-copy">NeuroNet can execute only typed actions in approved applications. Opening, typing and clicking require confirmation for every run. Screen captures remain local and are never sent automatically to an AI provider.</p>
+      <div class="computer-status-grid">
+        <article><span>Accessibility</span>${statusBadge(state.computer.accessibility ? "granted" : "permission required")}<p>Required for clicking and typing.</p></article>
+        <article><span>Screen Recording</span>${statusBadge(state.computer.screen_recording)}<p>Required only for local visual observations.</p></article>
+        <article><span>Policy</span><code>${escapeHtml(state.computer.policy ?? "computer-control/0.1")}</code><p>Arbitrary shell commands are not supported.</p></article>
       </div>
+      <div class="computer-allowlist"><strong>Approved applications</strong><div>${state.computer.allowed_apps.map((app) => `<span>${escapeHtml(app)}</span>`).join("") || "<span>None on this platform</span>"}</div></div>
+      <div class="computer-settings-actions"><button class="secondary-button" id="refresh-computer-status" type="button" ${state.computerBusy ? "disabled" : ""}>Refresh permissions</button><button class="run-button" id="test-screen-capture" type="button" ${state.computerBusy || !state.computer.available ? "disabled" : ""}>${state.computerBusy ? "Testing…" : "Test local screen capture"}</button></div>
+      <p class="computer-permission-help">If macOS blocks an action, open System Settings → Privacy &amp; Security → Accessibility or Screen Recording, enable NeuroNet/Codex, then restart the local server.</p>
+      ${state.computerNotice ? `<div class="ai-notice" role="status">${escapeHtml(state.computerNotice)}</div>` : ""}
     </section>
-    ${boundary("Settings performs no reads, writes or external calls.")}`;
+    <section class="ai-settings-panel">
+      <div class="section-heading"><div><p class="eyebrow">Cloud intelligence</p><h2>Free AI providers</h2></div>${statusBadge(state.ai.status === "ready" ? "ready" : "not configured")}</div>
+      <p class="ai-settings-copy">Connect one or more providers. ${credentialsPersist ? "Keys are protected by macOS Keychain and remain available after NeuroNet restarts." : "Keys stay only in this running server process."} They are never written to workflow history, evidence or browser storage.</p>
+      <form id="ai-config-form" class="ai-config-form">
+        <label><span>Provider</span><select name="provider" ${state.aiBusy ? "disabled" : ""}>${providerOptions}</select></label>
+        <label><span>Model</span><input name="model" required maxlength="160" value="${escapeHtml(state.aiConfigDraft.model || selectedProvider?.default_model || "")}" /></label>
+        <label class="ai-config-form__key"><span>API key</span><input name="api_key" type="password" required maxlength="8192" autocomplete="off" placeholder="${credentialsPersist ? "Protected by macOS Keychain" : "Stored in memory for this session only"}" /></label>
+        <button class="run-button" type="submit" ${state.aiBusy ? "disabled" : ""}>${state.aiBusy ? "Connecting…" : "Connect Provider"}</button>
+      </form>
+      ${state.aiNotice ? `<div class="ai-notice" role="status">${escapeHtml(state.aiNotice)}</div>` : ""}
+      <div class="ai-provider-grid">${providerCards}</div>
+    </section>
+    ${boundary(`Cloud AI only proposes validated drafts. Credentials use ${credentialsPersist ? "macOS Keychain" : "session memory"}, free tiers can change, and no provider may bypass workflow testing or human approval.`)}`;
+
+  const configForm = document.querySelector("#ai-config-form");
+  configForm?.addEventListener("input", captureAiConfiguration);
+  configForm?.addEventListener("change", captureAiConfiguration);
+  configForm?.addEventListener("submit", configureAiProvider);
+  document.querySelectorAll(".ai-disconnect").forEach((button) => button.addEventListener("click", () => disconnectAiProvider(button.dataset.provider)));
+  document.querySelector("#refresh-computer-status")?.addEventListener("click", refreshComputerStatus);
+  document.querySelector("#test-screen-capture")?.addEventListener("click", testScreenCapture);
 }
 
 function dataTable(headings, rows, label) {
@@ -376,6 +673,7 @@ function renderRoute() {
     pageContent.innerHTML = errorPage(route);
     document.querySelector("#retry-load")?.addEventListener("click", loadSnapshot);
   } else if (route === "overview") renderOverview(state.snapshot);
+  else if (route === "workflows") renderWorkflows();
   else if (route === "agents") renderAgents(state.snapshot);
   else if (route === "tasks") renderTasks(state.snapshot);
   else if (route === "evidence") renderEvidence(state.snapshot);
@@ -391,13 +689,26 @@ async function loadSnapshot() {
   state.error = null;
   renderRoute();
   try {
-    const response = await fetch("/api/console/snapshot", {
-      method: "GET",
-      headers: { accept: "application/json" },
-      cache: "no-store",
-    });
-    if (!response.ok) throw new Error(`Local snapshot returned HTTP ${response.status}`);
-    state.snapshot = await response.json();
+    const [snapshotResponse, workflowsResponse, historyResponse, learningResponse, aiResponse, computerResponse] = await Promise.all([
+      fetch("/api/console/snapshot", { method: "GET", headers: { accept: "application/json" }, cache: "no-store" }),
+      fetch("/workflows", { method: "GET", headers: { accept: "application/json" }, cache: "no-store" }),
+      fetch("/workflows/history", { method: "GET", headers: { accept: "application/json" }, cache: "no-store" }),
+      fetch("/learning/status", { method: "GET", headers: { accept: "application/json" }, cache: "no-store" }),
+      fetch("/ai/status", { method: "GET", headers: { accept: "application/json" }, cache: "no-store" }),
+      fetch("/computer/status", { method: "GET", headers: { accept: "application/json" }, cache: "no-store" }),
+    ]);
+    if (!snapshotResponse.ok) throw new Error(`Local snapshot returned HTTP ${snapshotResponse.status}`);
+    if (!workflowsResponse.ok || !historyResponse.ok || !learningResponse.ok || !aiResponse.ok || !computerResponse.ok) throw new Error("Local automation data is unavailable");
+    state.snapshot = await snapshotResponse.json();
+    const workflowData = await workflowsResponse.json();
+    const historyData = await historyResponse.json();
+    state.learning = await learningResponse.json();
+    state.ai = await aiResponse.json();
+    state.computer = await computerResponse.json();
+    const configuredDraftProvider = state.ai.providers.find((provider) => provider.id === state.aiConfigDraft.provider);
+    if (configuredDraftProvider && !state.aiConfigDraft.model) state.aiConfigDraft.model = configuredDraftProvider.default_model;
+    state.automation = { workflows: workflowData.workflows, ...historyData };
+    state.selectedWorkflow ??= state.automation.workflows[0]?.id ?? null;
     updateChrome(state.snapshot);
   } catch (error) {
     state.error = error instanceof Error ? error.message : "Unknown local read error";
@@ -405,6 +716,350 @@ async function loadSnapshot() {
     state.loading = false;
     renderRoute();
   }
+}
+
+async function refreshAutomation({ render = true } = {}) {
+  if (state.running) return;
+  try {
+    const [workflowsResponse, historyResponse, learningResponse, aiResponse, computerResponse] = await Promise.all([
+      fetch("/workflows", { headers: { accept: "application/json" }, cache: "no-store" }),
+      fetch("/workflows/history", { headers: { accept: "application/json" }, cache: "no-store" }),
+      fetch("/learning/status", { headers: { accept: "application/json" }, cache: "no-store" }),
+      fetch("/ai/status", { headers: { accept: "application/json" }, cache: "no-store" }),
+      fetch("/computer/status", { headers: { accept: "application/json" }, cache: "no-store" }),
+    ]);
+    if (!workflowsResponse.ok || !historyResponse.ok || !learningResponse.ok || !aiResponse.ok || !computerResponse.ok) return;
+    const workflowData = await workflowsResponse.json();
+    const historyData = await historyResponse.json();
+    state.learning = await learningResponse.json();
+    state.ai = await aiResponse.json();
+    state.computer = await computerResponse.json();
+    state.automation = { workflows: workflowData.workflows, ...historyData };
+    const route = currentRoute();
+    if (render && ["overview", "workflows"].includes(route) && !(route === "workflows" && isTeachFormActive())) renderRoute();
+  } catch {
+    // The primary snapshot error surface remains authoritative for local availability.
+  }
+}
+
+async function startLearning(event) {
+  event.preventDefault();
+  if (state.learningAction) return;
+  const form = new FormData(event.currentTarget);
+  state.learningAction = true;
+  state.streamError = null;
+  state.workflowNotice = "Opening an isolated Chrome window. Perform the task there, then return and finish the recording.";
+  renderWorkflows();
+  try {
+    const response = await fetch("/learning/start", {
+      method: "POST",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify({
+        name: form.get("name"),
+        start_url: form.get("start_url"),
+        schedule_time: form.get("schedule_time"),
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      }),
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error?.summary ?? `Learning request returned HTTP ${response.status}`);
+    state.learning = payload;
+    state.workflowNotice = "Recording started. Demonstrate the supported task in the Chrome window.";
+  } catch (error) {
+    state.streamError = error instanceof Error ? error.message : "Learning session could not start";
+  } finally {
+    state.learningAction = false;
+    renderWorkflows();
+  }
+}
+
+async function finishLearning() {
+  if (!state.learning.session || state.learningAction) return;
+  state.learningAction = true;
+  state.streamError = null;
+  renderWorkflows();
+  try {
+    const response = await fetch("/learning/stop", {
+      method: "POST",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify({ session_id: state.learning.session.session_id }),
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error?.summary ?? `Learning stop returned HTTP ${response.status}`);
+    state.selectedWorkflow = payload.workflow.id;
+    state.learning = { status: "idle", session: null };
+    state.learningDraft = { name: "", start_url: "", schedule_time: "08:00" };
+    state.workflowNotice = `Learned ${payload.plan.actions.length} browser actions. Test the draft before approval.`;
+    await refreshAutomation({ render: false });
+  } catch (error) {
+    state.streamError = error instanceof Error ? error.message : "Learning session could not finish";
+  } finally {
+    state.learningAction = false;
+    renderWorkflows();
+  }
+}
+
+async function cancelLearning() {
+  if (!state.learning.session || state.learningAction) return;
+  state.learningAction = true;
+  try {
+    const response = await fetch("/learning/cancel", {
+      method: "POST",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify({ session_id: state.learning.session.session_id }),
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error?.summary ?? `Learning cancel returned HTTP ${response.status}`);
+    state.learning = { status: "idle", session: null };
+    state.workflowNotice = "Learning session cancelled. No workflow was created.";
+  } catch (error) {
+    state.streamError = error instanceof Error ? error.message : "Learning session could not be cancelled";
+  } finally {
+    state.learningAction = false;
+    renderWorkflows();
+  }
+}
+
+async function executeSelectedWorkflow(endpoint) {
+  if (state.running || !state.selectedWorkflow) return;
+  const selected = state.automation.workflows.find((workflow) => workflow.id === state.selectedWorkflow);
+  const approvedActions = selected?.steps.flatMap((step) => ["browser.replay", "mac.perform", "computer.perform"].includes(step.action?.type)
+    ? step.action.plan.actions.map((action, index) => action.requires_confirmation ? index + 1 : null).filter(Boolean)
+    : []) ?? [];
+  if (approvedActions.length && !window.confirm(`This run contains ${approvedActions.length} action(s) marked for human confirmation. Approve them for this run only?`)) return;
+  state.running = true;
+  state.liveTimeline = [];
+  state.streamError = null;
+  renderWorkflows();
+  try {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: { accept: "application/x-ndjson", "content-type": "application/json" },
+      body: JSON.stringify({
+        workflow_id: state.selectedWorkflow,
+        approved_actions: approvedActions,
+        visual_review: endpoint === "/workflows/test",
+      }),
+    });
+    if (!response.ok) {
+      const payload = await response.json();
+      throw new Error(payload.error?.summary ?? `Workflow returned HTTP ${response.status}`);
+    }
+    if (!response.body) throw new Error("Workflow stream is unavailable");
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      buffer += decoder.decode(value ?? new Uint8Array(), { stream: !done });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines) processWorkflowRecord(line);
+      if (done) break;
+    }
+    if (buffer.trim()) processWorkflowRecord(buffer);
+  } catch (error) {
+    state.streamError = error instanceof Error ? error.message : "Workflow execution failed";
+  } finally {
+    state.running = false;
+    await refreshAutomation({ render: false });
+    if (currentRoute() === "workflows") renderWorkflows();
+  }
+}
+
+async function refreshComputerStatus() {
+  if (state.computerBusy) return;
+  state.computerBusy = true;
+  renderSettings();
+  try {
+    const response = await fetch("/computer/status", { headers: { accept: "application/json" }, cache: "no-store" });
+    if (!response.ok) throw new Error(`Computer status returned HTTP ${response.status}`);
+    state.computer = await response.json();
+    state.computerNotice = "Computer Control permissions refreshed.";
+  } catch (error) {
+    state.computerNotice = error instanceof Error ? error.message : "Computer Control status is unavailable";
+  } finally {
+    state.computerBusy = false;
+    renderSettings();
+  }
+}
+
+async function testScreenCapture() {
+  if (state.computerBusy) return;
+  state.computerBusy = true;
+  state.computerNotice = "macOS may ask for Screen Recording permission. The image stays on this Mac.";
+  renderSettings();
+  try {
+    const response = await fetch("/computer/capture", { method: "POST", headers: { accept: "application/json" } });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error?.summary ?? `Screen capture returned HTTP ${response.status}`);
+    state.computer.screen_recording = "granted";
+    state.computerNotice = `Local capture verified (${payload.observation.bytes} bytes, SHA-256 ${payload.observation.sha256.slice(0, 12)}…). No image was sent to the AI.`;
+  } catch (error) {
+    state.computer.screen_recording = "denied";
+    state.computerNotice = error instanceof Error ? error.message : "Local screen capture failed";
+  } finally {
+    state.computerBusy = false;
+    renderSettings();
+  }
+}
+
+async function teachWorkflow(event) {
+  event.preventDefault();
+  const form = new FormData(event.currentTarget);
+  state.workflowNotice = null;
+  state.streamError = null;
+  try {
+    const response = await fetch("/workflows/teach", {
+      method: "POST",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify({
+        name: form.get("name"),
+        url: form.get("url"),
+        match: form.get("match"),
+        schedule_time: form.get("schedule_time"),
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      }),
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error?.summary ?? `Teach request returned HTTP ${response.status}`);
+    state.selectedWorkflow = payload.workflow.id;
+    state.teachDraft = { name: "", url: "", match: "", schedule_time: "08:00" };
+    state.workflowNotice = "Draft created. Run its test, review the output, then approve the daily schedule.";
+    await refreshAutomation({ render: false });
+    renderWorkflows();
+  } catch (error) {
+    state.streamError = error instanceof Error ? error.message : "Workflow draft could not be created";
+    renderWorkflows();
+  }
+}
+
+function captureAiConfiguration(event) {
+  const field = event.target;
+  if (field?.name === "provider") {
+    const provider = state.ai.providers.find((candidate) => candidate.id === field.value);
+    state.aiConfigDraft = { provider: field.value, model: provider?.default_model ?? "" };
+    renderSettings();
+  } else if (field?.name === "model") {
+    state.aiConfigDraft.model = field.value;
+  }
+}
+
+async function configureAiProvider(event) {
+  event.preventDefault();
+  if (state.aiBusy) return;
+  const form = new FormData(event.currentTarget);
+  state.aiBusy = true;
+  state.aiNotice = "Connecting provider without persisting the key…";
+  renderSettings();
+  try {
+    const response = await fetch("/ai/configure", {
+      method: "POST",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify({
+        provider: form.get("provider"),
+        model: form.get("model"),
+        api_key: form.get("api_key"),
+      }),
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error?.summary ?? `AI configuration returned HTTP ${response.status}`);
+    state.ai = payload.status;
+    state.aiNotice = `${payload.configuration.label} is connected${payload.configuration.credential_source === "macos_keychain" ? " and protected by macOS Keychain" : " for this server session"}.`;
+  } catch (error) {
+    state.aiNotice = error instanceof Error ? error.message : "AI provider could not be configured";
+  } finally {
+    state.aiBusy = false;
+    renderSettings();
+  }
+}
+
+async function disconnectAiProvider(provider) {
+  if (!provider || state.aiBusy) return;
+  state.aiBusy = true;
+  try {
+    const response = await fetch("/ai/configure", {
+      method: "DELETE",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify({ provider }),
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error?.summary ?? `AI disconnect returned HTTP ${response.status}`);
+    state.ai = payload;
+    if (state.aiProvider === provider) state.aiProvider = "auto";
+    state.aiNotice = "Provider key removed from NeuroNet credential storage.";
+  } catch (error) {
+    state.aiNotice = error instanceof Error ? error.message : "AI provider could not be disconnected";
+  } finally {
+    state.aiBusy = false;
+    renderSettings();
+  }
+}
+
+async function createAiWorkflowDraft(event) {
+  event.preventDefault();
+  if (state.aiBusy) return;
+  const form = new FormData(event.currentTarget);
+  state.aiInstruction = String(form.get("instruction") ?? "");
+  state.aiProvider = String(form.get("provider") ?? "auto");
+  state.aiBusy = true;
+  state.aiNotice = "The provider is generating a constrained workflow proposal…";
+  state.aiAnalysis = null;
+  state.streamError = null;
+  renderWorkflows();
+  try {
+    const response = await fetch("/ai/workflows/draft", {
+      method: "POST",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify({
+        instruction: state.aiInstruction,
+        provider: state.aiProvider,
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      }),
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error?.summary ?? `AI draft returned HTTP ${response.status}`);
+    state.selectedWorkflow = payload.workflow.id;
+    state.aiAnalysis = payload.analysis;
+    state.aiInstruction = "";
+    state.aiNotice = `Draft created by ${payload.provider.id} / ${payload.provider.model}. Test it before approval.`;
+    await refreshAutomation({ render: false });
+  } catch (error) {
+    state.aiNotice = error instanceof Error ? error.message : "AI workflow draft could not be created";
+  } finally {
+    state.aiBusy = false;
+    renderWorkflows();
+  }
+}
+
+async function approveSelectedWorkflow() {
+  if (!state.selectedWorkflow || state.running) return;
+  try {
+    const response = await fetch("/workflows/approve", {
+      method: "POST",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify({ workflow_id: state.selectedWorkflow }),
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error?.summary ?? `Approval returned HTTP ${response.status}`);
+    state.workflowNotice = "Workflow approved. The local scheduler will run it once per day at the configured time.";
+    await refreshAutomation({ render: false });
+  } catch (error) {
+    state.streamError = error instanceof Error ? error.message : "Workflow could not be approved";
+  }
+  renderWorkflows();
+}
+
+function processWorkflowRecord(line) {
+  if (!line.trim()) return;
+  const record = JSON.parse(line);
+  if (record.type === "event") state.liveTimeline.push(record.event);
+  else if (record.type === "error") state.streamError = record.error?.summary ?? "Workflow stream failed";
+  else if (record.type === "complete") {
+    state.lastExecution = record.execution;
+    state.workflowNotice = record.execution.status === "completed" ? "Execution completed. Review the verified output below." : "Execution failed; review the timeline before approval.";
+  }
+  if (currentRoute() === "workflows") renderWorkflows();
 }
 
 menuButton.addEventListener("click", () => {
@@ -417,3 +1072,4 @@ window.addEventListener("keydown", (event) => { if (event.key === "Escape") clos
 
 renderRoute();
 loadSnapshot();
+setInterval(() => refreshAutomation(), 5000);
