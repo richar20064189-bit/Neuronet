@@ -1,6 +1,7 @@
 const ROUTES = {
   overview: { label: "Overview", eyebrow: "System overview" },
   workflows: { label: "Workflows", eyebrow: "Automation engine" },
+  "agent-runs": { label: "Agent Runs", eyebrow: "Agent runtime" },
   agents: { label: "Agents", eyebrow: "Local registry" },
   tasks: { label: "Tasks", eyebrow: "Task operations" },
   evidence: { label: "Evidence", eyebrow: "Audit trail" },
@@ -16,6 +17,12 @@ const state = {
     history: [],
     metrics: { running: 0, completed_today: 0, failed_today: 0, average_duration_ms: 0, last_execution: null },
   },
+  agentRuntime: { runs: [], skills: [], tools: [], driver_mode: "live", driver_modes: ["live", "reference"] },
+  selectedAgentRun: null,
+  agentRunBusy: false,
+  agentRunNotice: null,
+  agentGoal: "Busca computadora Dell en Kemik https://www.kemik.gt/ y resume las opciones sin comprar.",
+  agentDriverMode: "live",
   learning: { status: "idle", session: null },
   computer: { platform: "unknown", available: false, accessibility: false, screen_recording: "test_required", allowed_apps: [], policy: "computer-control/0.1" },
   computerBusy: false,
@@ -464,6 +471,80 @@ function isTeachFormActive() {
   return ["#teach-workflow-form", "#learning-form", "#ai-draft-form", "#ai-config-form"].some((selector) => document.querySelector(selector)?.contains(document.activeElement));
 }
 
+function renderAgentRuns() {
+  const runs = state.agentRuntime.runs;
+  state.selectedAgentRun ??= runs[0]?.id ?? null;
+  const selected = runs.find((run) => run.id === state.selectedAgentRun) ?? runs[0] ?? null;
+  if (selected) state.selectedAgentRun = selected.id;
+  const skillOptions = state.agentRuntime.skills.map((skill) => `<option value="${escapeHtml(skill.id)}">${escapeHtml(skill.name)} · ${escapeHtml(skill.version)}</option>`).join("");
+  const driverOptions = (state.agentRuntime.driver_modes ?? [state.agentRuntime.driver_mode]).map((mode) => `<option value="${escapeHtml(mode)}" ${mode === state.agentDriverMode ? "selected" : ""}>${mode === "live" ? "Live isolated browser" : "Reference demo"}</option>`).join("");
+  const liveDriver = state.agentDriverMode === "live";
+  const runRows = runs.length ? runs.map((run) => `
+    <button class="agent-run-row ${run.id === selected?.id ? "is-selected" : ""}" type="button" data-agent-run="${escapeHtml(run.id)}">
+      <span><strong>${escapeHtml(run.goal)}</strong><code>${escapeHtml(run.id)}</code></span>
+      <span>${statusBadge(run.status)}<small>Step ${escapeHtml(run.current_step)} · ${escapeHtml(run.current_tool ?? "planner")}</small></span>
+    </button>`).join("") : emptyState("No agent runs", "Create a safe local task to watch the planner → tool → observation loop.");
+  const controls = selected ? [
+    ["pause", "Pause", ["running", "waiting_for_tool", "waiting_for_approval"].includes(selected.status)],
+    ["resume", "Resume", selected.status === "paused"],
+    ["cancel", "Stop", !["completed", "failed", "cancelled"].includes(selected.status)],
+    ["approve", "Approve", selected.status === "waiting_for_approval"],
+    ["reject", "Reject", selected.status === "waiting_for_approval"],
+  ].filter(([, , visible]) => visible).map(([action, label]) => `<button class="${action === "approve" ? "run-button" : "secondary-button"}" type="button" data-agent-action="${action}">${label}</button>`).join("") : "";
+  const timeline = selected?.evidence?.length ? `<ol class="agent-run-timeline">${selected.evidence.map((event) => `
+    <li><span class="timeline-marker" aria-hidden="true"></span><div><strong>${escapeHtml(event.event_type)}</strong><small>${escapeHtml(event.data?.summary ?? event.data?.tool ?? event.data?.decision ?? "Recorded operational evidence")}</small></div><time datetime="${escapeHtml(event.recorded_at)}">${escapeHtml(formatDate(event.recorded_at))}</time></li>`).join("")}</ol>` : emptyState("No runtime evidence", "Planning, tool calls and observations appear here without private chain-of-thought.");
+  const observations = selected?.observations?.length ? selected.observations.map((observation) => `
+    <details class="agent-observation"><summary><span>${escapeHtml(observation.tool)}</span>${statusBadge(observation.status)}<code>${escapeHtml(observation.tool_call_id)}</code></summary><pre>${escapeHtml(JSON.stringify(observation.output ?? observation.error, null, 2))}</pre></details>`).join("") : emptyState("No observations", "Tool outputs appear after the runtime executes an allowed tool.");
+  const elapsed = selected ? formatDuration(Math.max(0, Date.parse(selected.completed_at ?? new Date().toISOString()) - Date.parse(selected.started_at ?? selected.created_at))) : "—";
+
+  pageContent.innerHTML = `
+    ${pageHeader("agent-runs", "Create supervised local agent runs that plan, call allowlisted tools, observe results and continue until completion.", {
+      kind: "REAL",
+      source: "reference/agent-runtime/data/agent-runs.json",
+      explanation: "Persisted local AgentRun state and audit evidence.",
+    })}
+    <section class="agent-task-composer" aria-labelledby="new-agent-task-title">
+      <div><p class="eyebrow">New Agent Task</p><h2 id="new-agent-task-title">Describe the goal</h2><p>Live mode opens a visible isolated browser, searches the public page and records the real observation. Transactions, credentials and irreversible actions remain blocked.</p></div>
+      <form id="agent-task-form">
+        <label><span>Goal</span><textarea name="goal" required maxlength="4000" rows="4">${escapeHtml(state.agentGoal)}</textarea></label>
+        <label><span>Skill</span><select name="skill_id">${skillOptions}</select></label>
+        <label><span>Driver</span><select name="driver_mode">${driverOptions}</select></label>
+        <button class="run-button" type="submit" ${state.agentRunBusy ? "disabled" : ""}>${state.agentRunBusy ? "Running…" : "Run Agent"}</button>
+      </form>
+      <div class="agent-driver-boundary">${provenance(liveDriver
+        ? { kind: "REAL", source: "PlaywrightBrowserEnvironment", explanation: "A visible isolated browser makes a real public web request; purchases remain blocked." }
+        : { kind: "MOCK", source: "ReferenceBrowserEnvironment", explanation: "No external web request is performed." })}<span>${liveDriver ? "Visible live research" : "Deterministic demonstration"} · approvals required for high-risk tools</span></div>
+      ${state.agentRunNotice ? `<p class="agent-run-notice" role="status">${escapeHtml(state.agentRunNotice)}</p>` : ""}
+    </section>
+    <section class="agent-runtime-layout">
+      <article class="data-panel agent-run-list"><div class="section-heading section-heading--compact"><div><p class="eyebrow">Persisted runs</p><h2>Executions</h2></div><span>${runs.length}</span></div>${runRows}</article>
+      <article class="data-panel agent-run-detail">
+        ${selected ? `<div class="agent-run-detail__header"><div><p class="eyebrow">Selected run</p><h2>${escapeHtml(selected.goal)}</h2><code>${escapeHtml(selected.correlation_id)}</code></div><div>${statusBadge(selected.status)}<small>${escapeHtml(elapsed)} · step ${escapeHtml(selected.current_step)}/${escapeHtml(selected.max_steps)}</small></div></div>
+        <div class="agent-run-controls">${controls}</div>
+        <div class="agent-run-columns"><section><h3>Timeline</h3>${timeline}</section><section><h3>Observations</h3>${observations}</section></div>
+        ${selected.result ? `<section class="agent-final-result"><p class="eyebrow">Final result</p><pre>${escapeHtml(JSON.stringify(selected.result, null, 2))}</pre></section>` : ""}
+        ${selected.error ? `<div class="stream-error" role="alert">${escapeHtml(selected.error.code)} · ${escapeHtml(selected.error.summary)}</div>` : ""}` : emptyState("Select an agent run", "The selected run will show its current tool, evidence, approvals and final result.")}
+      </article>
+    </section>
+    ${boundary("The live driver can open, search and inspect public pages. It cannot purchase, pay, enter credentials, send external messages or perform unrestricted computer control.")}`;
+
+  document.querySelector("#agent-task-form")?.addEventListener("input", (event) => {
+    if (event.target.name === "goal") state.agentGoal = event.target.value;
+  });
+  document.querySelector("#agent-task-form")?.addEventListener("change", (event) => {
+    if (event.target.name === "driver_mode") {
+      state.agentDriverMode = event.target.value;
+      renderAgentRuns();
+    }
+  });
+  document.querySelector("#agent-task-form")?.addEventListener("submit", startAgentRun);
+  document.querySelectorAll("[data-agent-run]").forEach((button) => button.addEventListener("click", () => {
+    state.selectedAgentRun = button.dataset.agentRun;
+    renderAgentRuns();
+  }));
+  document.querySelectorAll("[data-agent-action]").forEach((button) => button.addEventListener("click", () => controlAgentRun(button.dataset.agentAction)));
+}
+
 function renderTasks(snapshot) {
   pageContent.innerHTML = `
     ${pageHeader("tasks", "Persisted local task state, presented without invoking the kernel.", snapshot.tasks[0]?.provenance ?? { kind: "REAL", source: "reference/web-console/data/neuronet.json" })}
@@ -674,6 +755,7 @@ function renderRoute() {
     document.querySelector("#retry-load")?.addEventListener("click", loadSnapshot);
   } else if (route === "overview") renderOverview(state.snapshot);
   else if (route === "workflows") renderWorkflows();
+  else if (route === "agent-runs") renderAgentRuns();
   else if (route === "agents") renderAgents(state.snapshot);
   else if (route === "tasks") renderTasks(state.snapshot);
   else if (route === "evidence") renderEvidence(state.snapshot);
@@ -689,22 +771,24 @@ async function loadSnapshot() {
   state.error = null;
   renderRoute();
   try {
-    const [snapshotResponse, workflowsResponse, historyResponse, learningResponse, aiResponse, computerResponse] = await Promise.all([
+    const [snapshotResponse, workflowsResponse, historyResponse, learningResponse, aiResponse, computerResponse, agentRunsResponse] = await Promise.all([
       fetch("/api/console/snapshot", { method: "GET", headers: { accept: "application/json" }, cache: "no-store" }),
       fetch("/workflows", { method: "GET", headers: { accept: "application/json" }, cache: "no-store" }),
       fetch("/workflows/history", { method: "GET", headers: { accept: "application/json" }, cache: "no-store" }),
       fetch("/learning/status", { method: "GET", headers: { accept: "application/json" }, cache: "no-store" }),
       fetch("/ai/status", { method: "GET", headers: { accept: "application/json" }, cache: "no-store" }),
       fetch("/computer/status", { method: "GET", headers: { accept: "application/json" }, cache: "no-store" }),
+      fetch("/agent-runs", { method: "GET", headers: { accept: "application/json" }, cache: "no-store" }),
     ]);
     if (!snapshotResponse.ok) throw new Error(`Local snapshot returned HTTP ${snapshotResponse.status}`);
-    if (!workflowsResponse.ok || !historyResponse.ok || !learningResponse.ok || !aiResponse.ok || !computerResponse.ok) throw new Error("Local automation data is unavailable");
+    if (!workflowsResponse.ok || !historyResponse.ok || !learningResponse.ok || !aiResponse.ok || !computerResponse.ok || !agentRunsResponse.ok) throw new Error("Local automation data is unavailable");
     state.snapshot = await snapshotResponse.json();
     const workflowData = await workflowsResponse.json();
     const historyData = await historyResponse.json();
     state.learning = await learningResponse.json();
     state.ai = await aiResponse.json();
     state.computer = await computerResponse.json();
+    state.agentRuntime = await agentRunsResponse.json();
     const configuredDraftProvider = state.ai.providers.find((provider) => provider.id === state.aiConfigDraft.provider);
     if (configuredDraftProvider && !state.aiConfigDraft.model) state.aiConfigDraft.model = configuredDraftProvider.default_model;
     state.automation = { workflows: workflowData.workflows, ...historyData };
@@ -739,6 +823,73 @@ async function refreshAutomation({ render = true } = {}) {
     if (render && ["overview", "workflows"].includes(route) && !(route === "workflows" && isTeachFormActive())) renderRoute();
   } catch {
     // The primary snapshot error surface remains authoritative for local availability.
+  }
+}
+
+async function refreshAgentRuns({ render = true } = {}) {
+  try {
+    const response = await fetch("/agent-runs", { headers: { accept: "application/json" }, cache: "no-store" });
+    if (!response.ok) return;
+    state.agentRuntime = await response.json();
+    if (!(state.agentRuntime.driver_modes ?? []).includes(state.agentDriverMode)) state.agentDriverMode = state.agentRuntime.driver_mode ?? "reference";
+    if (render && currentRoute() === "agent-runs" && !document.querySelector("#agent-task-form textarea:focus")) renderAgentRuns();
+  } catch {
+    // Agent Runtime errors are surfaced by task controls; background polling stays quiet.
+  }
+}
+
+async function startAgentRun(event) {
+  event.preventDefault();
+  if (state.agentRunBusy) return;
+  const submitButton = event.currentTarget.querySelector('button[type="submit"]');
+  const form = new FormData(event.currentTarget);
+  state.agentGoal = String(form.get("goal") ?? "");
+  const driverMode = String(form.get("driver_mode") ?? state.agentRuntime.driver_mode ?? "reference");
+  state.agentDriverMode = driverMode;
+  state.agentRunBusy = true;
+  state.agentRunNotice = driverMode === "live" ? "Opening the supervised live browser…" : "Running the deterministic reference demonstration…";
+  if (submitButton) {
+    submitButton.disabled = true;
+    submitButton.textContent = "Running…";
+  }
+  try {
+    const response = await fetch("/agent-runs", {
+      method: "POST",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify({ goal: state.agentGoal, skill_id: form.get("skill_id"), driver_mode: driverMode, deterministic_test: true }),
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error?.summary ?? `Agent Runtime returned HTTP ${response.status}`);
+    state.selectedAgentRun = payload.run.id;
+    state.agentRunNotice = payload.run.status === "completed" ? "Agent run completed. Review every tool observation below." : `Agent run is ${payload.run.status}.`;
+    await refreshAgentRuns({ render: false });
+  } catch (error) {
+    state.agentRunNotice = error instanceof Error ? error.message : "Agent run could not start";
+  } finally {
+    state.agentRunBusy = false;
+    renderAgentRuns();
+  }
+}
+
+async function controlAgentRun(action) {
+  if (!state.selectedAgentRun || state.agentRunBusy) return;
+  state.agentRunBusy = true;
+  state.agentRunNotice = `${action[0].toUpperCase()}${action.slice(1)} request in progress…`;
+  document.querySelectorAll("[data-agent-action]").forEach((button) => { button.disabled = true; });
+  try {
+    const response = await fetch(`/agent-runs/${encodeURIComponent(state.selectedAgentRun)}/${action}`, {
+      method: "POST",
+      headers: { accept: "application/json" },
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error?.summary ?? `Agent Runtime returned HTTP ${response.status}`);
+    state.agentRunNotice = `Run is now ${payload.run.status}.`;
+    await refreshAgentRuns({ render: false });
+  } catch (error) {
+    state.agentRunNotice = error instanceof Error ? error.message : "Agent run control failed";
+  } finally {
+    state.agentRunBusy = false;
+    renderAgentRuns();
   }
 }
 
@@ -1073,3 +1224,4 @@ window.addEventListener("keydown", (event) => { if (event.key === "Escape") clos
 renderRoute();
 loadSnapshot();
 setInterval(() => refreshAutomation(), 5000);
+setInterval(() => refreshAgentRuns(), 5000);

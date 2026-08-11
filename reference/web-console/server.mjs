@@ -9,6 +9,8 @@ import { AiWorkflowCopilot } from "../ai/ai-workflow-copilot.mjs";
 import { InMemoryAiCredentialVault } from "../ai/credential-vault.mjs";
 import { createMacOsKeychainCredentialStore } from "../ai/macos-keychain-credential-store.mjs";
 import { MacComputerController } from "../automation/computer/mac-computer-controller.mjs";
+import { createDefaultAgentRuntimeRouter } from "../agent-runtime/default-runtime.mjs";
+import { safeRuntimeError } from "../agent-runtime/runtime-error.mjs";
 import { loadLocalConsoleSnapshot } from "./src/application/local-console-snapshot.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -35,6 +37,13 @@ function automationError(error) {
     code: typeof error?.code === "string" ? error.code : "automation_failed",
     summary: error instanceof Error ? error.message : "Automation request failed",
   };
+}
+
+function agentRuntimeStatus(error) {
+  if (error?.code === "agent_run_not_found") return 404;
+  if (["invalid_agent_run_state", "approval_not_found"].includes(error?.code)) return 409;
+  if (error?.code === "request_too_large") return 413;
+  return 400;
 }
 
 function validApprovedActions(value) {
@@ -89,12 +98,56 @@ export function createConsoleServer({
   learningService,
   aiCopilot,
   computerController = new MacComputerController(),
+  agentRuntime = createDefaultAgentRuntimeRouter(),
 } = {}) {
   const activeLearningService = learningService ?? new TaskLearningService({ automationService });
   const activeAiCopilot = aiCopilot ?? new AiWorkflowCopilot({ automationService });
   return createServer(async (request, response) => {
     try {
       const url = new URL(request.url, "http://localhost");
+
+      if (url.pathname === "/agent-runs") {
+        if (!["GET", "HEAD", "POST"].includes(request.method)) {
+          response.setHeader("allow", "GET, HEAD, POST");
+          return sendJson(response, 405, { error: "Method not allowed" });
+        }
+        try {
+          if (request.method === "POST") {
+            const run = await agentRuntime.start(await readJsonBody(request));
+            return sendJson(response, 201, { run });
+          }
+          return sendJson(response, 200, {
+            runs: await agentRuntime.list(),
+            skills: agentRuntime.skills.list(),
+            tools: agentRuntime.tools.list(),
+            driver_mode: agentRuntime.driverMode ?? "reference",
+            driver_modes: agentRuntime.driverModes ?? [agentRuntime.driverMode ?? "reference"],
+          }, request.method === "HEAD");
+        } catch (error) {
+          return sendJson(response, agentRuntimeStatus(error), { error: safeRuntimeError(error) });
+        }
+      }
+
+      const agentRunRoute = url.pathname.match(/^\/agent-runs\/([^/]+)(?:\/(pause|resume|cancel|approve|reject))?$/);
+      if (agentRunRoute) {
+        const [, encodedId, action] = agentRunRoute;
+        const id = decodeURIComponent(encodedId);
+        if ((!action && !["GET", "HEAD"].includes(request.method)) || (action && request.method !== "POST")) {
+          response.setHeader("allow", action ? "POST" : "GET, HEAD");
+          return sendJson(response, 405, { error: "Method not allowed" });
+        }
+        try {
+          if (!action) {
+            const run = await agentRuntime.get(id);
+            if (!run) return sendJson(response, 404, { error: { code: "agent_run_not_found", summary: "Agent run was not found" } });
+            return sendJson(response, 200, { run }, request.method === "HEAD");
+          }
+          const run = await agentRuntime[action](id);
+          return sendJson(response, 200, { run });
+        } catch (error) {
+          return sendJson(response, agentRuntimeStatus(error), { error: safeRuntimeError(error) });
+        }
+      }
 
       if (url.pathname === "/computer/status") {
         if (request.method !== "GET" && request.method !== "HEAD") {
@@ -323,6 +376,7 @@ export async function startConsoleServer({
   learningService,
   aiCopilot,
   computerController = new MacComputerController(),
+  agentRuntime = createDefaultAgentRuntimeRouter(),
   persistAiCredentials = false,
   scheduler,
 } = {}) {
@@ -333,7 +387,7 @@ export async function startConsoleServer({
       persistentStore: persistAiCredentials ? createMacOsKeychainCredentialStore() : null,
     }),
   });
-  const server = createConsoleServer({ snapshotLoader, automationService, learningService: activeLearningService, aiCopilot: activeAiCopilot, computerController });
+  const server = createConsoleServer({ snapshotLoader, automationService, learningService: activeLearningService, aiCopilot: activeAiCopilot, computerController, agentRuntime });
   const activeScheduler = scheduler ?? new WorkflowScheduler({ service: automationService });
   await new Promise((resolve, reject) => {
     server.once("error", reject);
