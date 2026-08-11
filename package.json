@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "node reference/web-console/server.mjs",
-    "test": "node --test tests/sprint-001/core-flow.test.mjs tests/aip-core/*.test.mjs tests/sprint-003/*.test.mjs tests/sprint-004/*.test.mjs tests/sprint-005/*.test.mjs tests/teach-mode/*.test.mjs tests/task-learning/*.test.mjs tests/ai/*.test.mjs tests/mac-control/*.test.mjs tests/computer-control/*.test.mjs conformance/runner/conformance-runner.test.mjs",
+    "test": "node --test tests/sprint-001/core-flow.test.mjs tests/aip-core/*.test.mjs tests/sprint-003/*.test.mjs tests/sprint-004/*.test.mjs tests/sprint-005/*.test.mjs tests/teach-mode/*.test.mjs tests/task-learning/*.test.mjs tests/ai/*.test.mjs tests/mac-control/*.test.mjs tests/computer-control/*.test.mjs tests/agent-runtime/*.test.mjs conformance/runner/conformance-runner.test.mjs",
     "conformance": "node conformance/runner/run-conformance.mjs"
   },
   "dependencies": {

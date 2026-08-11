@@ -9,6 +9,8 @@ reference/automation/data/history.json
 reference/automation/data/taught-workflows.json
 reference/automation/data/generated-documents/
 reference/automation/data/computer-observations/
+reference/agent-runtime/data/agent-runs.json
+reference/agent-runtime/data/workspace/
 
 # Local environment files
 .env
