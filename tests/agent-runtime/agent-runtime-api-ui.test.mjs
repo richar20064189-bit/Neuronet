@@ -90,6 +90,9 @@ test("Console exposes Agent Runs navigation, controls, provenance and same-origi
   assert.match(app, /Approve/);
   assert.match(app, /Reject/);
   assert.match(app, /ReferenceBrowserEnvironment/);
+  assert.match(app, /PlaywrightBrowserEnvironment/);
+  assert.match(app, /driver_mode/);
+  assert.match(app, /Live isolated browser/);
   assert.match(app, /fetch\("\/agent-runs"/);
   assert.match(css, /\.agent-runtime-layout/);
   assert.doesNotMatch(`${html}\n${app}\n${css}`, /https?:\/\/[^"'`\s]+\.(?:js|css)/i);

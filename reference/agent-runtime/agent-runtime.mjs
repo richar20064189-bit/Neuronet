@@ -22,6 +22,7 @@ export class AgentRuntime {
     now = () => Date.now(),
     defaultMaxSteps = 12,
     defaultTimeoutMs = 30_000,
+    driverMode = "reference",
   } = {}) {
     this.planner = planner;
     this.tools = tools;
@@ -32,6 +33,7 @@ export class AgentRuntime {
     this.now = now;
     this.defaultMaxSteps = defaultMaxSteps;
     this.defaultTimeoutMs = defaultTimeoutMs;
+    this.driverMode = driverMode;
   }
 
   async start({ goal, skill_id: skillId = "product-research", max_steps: maxSteps = this.defaultMaxSteps, timeout_ms: timeoutMs = this.defaultTimeoutMs, deterministic_test: deterministicTest = false } = {}) {
@@ -56,6 +58,7 @@ export class AgentRuntime {
       timeout_ms: limits.timeoutMs,
       deadline_at: new Date(this.now() + limits.timeoutMs).toISOString(),
       deterministic_test: Boolean(deterministicTest),
+      driver_mode: this.driverMode,
       tool_calls: [],
       observations: [],
       approvals: [],

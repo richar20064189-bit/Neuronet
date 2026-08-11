@@ -24,13 +24,13 @@ export function createReferenceToolRegistry({
   command = execFileAsync,
 } = {}) {
   const registry = new ToolRegistry();
-  registry.register(tool("browser.open", "Open the replaceable browser environment.", "low", {}, async () => browser.open()));
-  registry.register(tool("browser.navigate", "Navigate the browser environment to a public HTTPS page.", "low", { url: "string" }, async (input) => browser.navigate({ url: required(input.url, "url") })));
-  registry.register(tool("browser.read", "Read the current browser observation without changing external state.", "low", { query: "string?", mode: "string?" }, async (input) => browser.read(input)));
-  registry.register(tool("browser.click", "Click an explicitly approved browser target.", "high", { target: "string" }, async (input) => browser.click({ target: required(input.target, "target") })));
-  registry.register(tool("browser.type", "Type non-secret text into the browser environment.", "medium", { selector: "string", text: "string" }, async (input) => {
+  registry.register(tool("browser.open", "Open the replaceable browser environment.", "low", {}, async (input, context) => browser.open(input, context)));
+  registry.register(tool("browser.navigate", "Navigate the browser environment to a public HTTPS page.", "low", { url: "string" }, async (input, context) => browser.navigate({ url: required(input.url, "url") }, context)));
+  registry.register(tool("browser.read", "Read the current browser observation without changing external state.", "low", { query: "string?", mode: "string?" }, async (input, context) => browser.read(input, context)));
+  registry.register(tool("browser.click", "Click an explicitly approved browser target.", "high", { target: "string" }, async (input, context) => browser.click({ target: required(input.target, "target") }, context)));
+  registry.register(tool("browser.type", "Type non-secret text into the browser environment.", "medium", { selector: "string", text: "string" }, async (input, context) => {
     const text = safeText(input.text, "text");
-    return browser.type({ selector: required(input.selector, "selector"), text });
+    return browser.type({ selector: required(input.selector, "selector"), text }, context);
   }));
 
   registry.register(tool("computer.observe", "Observe the replaceable computer environment.", "low", {}, async () => computer.observe()));

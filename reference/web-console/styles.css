@@ -1433,7 +1433,7 @@ pre {
 }
 .agent-task-composer h2 { margin: 4px 0 8px; font-size: 1.25rem; }
 .agent-task-composer > div > p:last-child { margin: 0; color: var(--text-soft); font-size: .68rem; line-height: 1.6; }
-.agent-task-composer form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
+.agent-task-composer form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 12px; align-items: end; }
 .agent-task-composer form label:first-child { grid-column: 1 / -1; }
 .agent-task-composer label { display: grid; gap: 7px; color: var(--text-soft); font-size: .64rem; font-weight: 700; }
 .agent-task-composer textarea, .agent-task-composer select { width: 100%; border: 1px solid #29463e; border-radius: 8px; background: #091310; padding: 11px 12px; color: var(--text); font: inherit; resize: vertical; }

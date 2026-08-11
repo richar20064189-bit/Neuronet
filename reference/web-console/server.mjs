@@ -9,7 +9,7 @@ import { AiWorkflowCopilot } from "../ai/ai-workflow-copilot.mjs";
 import { InMemoryAiCredentialVault } from "../ai/credential-vault.mjs";
 import { createMacOsKeychainCredentialStore } from "../ai/macos-keychain-credential-store.mjs";
 import { MacComputerController } from "../automation/computer/mac-computer-controller.mjs";
-import { createDefaultAgentRuntime } from "../agent-runtime/default-runtime.mjs";
+import { createDefaultAgentRuntimeRouter } from "../agent-runtime/default-runtime.mjs";
 import { safeRuntimeError } from "../agent-runtime/runtime-error.mjs";
 import { loadLocalConsoleSnapshot } from "./src/application/local-console-snapshot.mjs";
 
@@ -98,7 +98,7 @@ export function createConsoleServer({
   learningService,
   aiCopilot,
   computerController = new MacComputerController(),
-  agentRuntime = createDefaultAgentRuntime(),
+  agentRuntime = createDefaultAgentRuntimeRouter(),
 } = {}) {
   const activeLearningService = learningService ?? new TaskLearningService({ automationService });
   const activeAiCopilot = aiCopilot ?? new AiWorkflowCopilot({ automationService });
@@ -120,7 +120,8 @@ export function createConsoleServer({
             runs: await agentRuntime.list(),
             skills: agentRuntime.skills.list(),
             tools: agentRuntime.tools.list(),
-            driver_mode: "reference",
+            driver_mode: agentRuntime.driverMode ?? "reference",
+            driver_modes: agentRuntime.driverModes ?? [agentRuntime.driverMode ?? "reference"],
           }, request.method === "HEAD");
         } catch (error) {
           return sendJson(response, agentRuntimeStatus(error), { error: safeRuntimeError(error) });
@@ -375,7 +376,7 @@ export async function startConsoleServer({
   learningService,
   aiCopilot,
   computerController = new MacComputerController(),
-  agentRuntime = createDefaultAgentRuntime(),
+  agentRuntime = createDefaultAgentRuntimeRouter(),
   persistAiCredentials = false,
   scheduler,
 } = {}) {

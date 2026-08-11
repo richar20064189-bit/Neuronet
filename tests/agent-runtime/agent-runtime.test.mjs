@@ -7,6 +7,7 @@ import { AgentRuntime } from "../../reference/agent-runtime/agent-runtime.mjs";
 import { validateAutomation } from "../../reference/agent-runtime/automation-model.mjs";
 import { createReferenceToolRegistry } from "../../reference/agent-runtime/reference-tools.mjs";
 import { InMemoryAgentRunStore, JsonAgentRunStore } from "../../reference/agent-runtime/run-store.mjs";
+import { AgentRuntimeRouter } from "../../reference/agent-runtime/runtime-router.mjs";
 import { SkillRegistry } from "../../reference/agent-runtime/skill-registry.mjs";
 import { ToolRegistry } from "../../reference/agent-runtime/tool-registry.mjs";
 
@@ -77,6 +78,20 @@ test("product-research extracts a concise product query from a natural-language 
   assert.equal(run.status, "completed");
   assert.equal(run.result.query, "computadora Dell");
   assert.equal(run.result.products[0].name, "Computadora Dell de referencia");
+});
+
+test("runtime router selects live and reference drivers without changing the Agent Runtime contract", async () => {
+  const store = new InMemoryAgentRunStore();
+  const reference = new AgentRuntime({ store, driverMode: "reference" });
+  const live = new AgentRuntime({ store, driverMode: "live" });
+  const router = new AgentRuntimeRouter({ runtimes: { reference, live }, defaultMode: "live" });
+  const liveRun = await router.start({ goal: "Research a Dell computer", driver_mode: "live" });
+  const referenceRun = await router.start({ goal: "Research a Dell computer", driver_mode: "reference" });
+  assert.equal(liveRun.driver_mode, "live");
+  assert.equal(referenceRun.driver_mode, "reference");
+  assert.deepEqual(router.driverModes, ["reference", "live"]);
+  assert.equal((await router.list()).length, 2);
+  await assert.rejects(() => router.start({ goal: "No implicit driver", driver_mode: "unknown" }), { code: "invalid_driver_mode" });
 });
 
 test("tool failure becomes a safe failed observation and terminal run", async () => {

@@ -17,11 +17,12 @@ const state = {
     history: [],
     metrics: { running: 0, completed_today: 0, failed_today: 0, average_duration_ms: 0, last_execution: null },
   },
-  agentRuntime: { runs: [], skills: [], tools: [], driver_mode: "reference" },
+  agentRuntime: { runs: [], skills: [], tools: [], driver_mode: "live", driver_modes: ["live", "reference"] },
   selectedAgentRun: null,
   agentRunBusy: false,
   agentRunNotice: null,
   agentGoal: "Busca computadora Dell en Kemik https://www.kemik.gt/ y resume las opciones sin comprar.",
+  agentDriverMode: "live",
   learning: { status: "idle", session: null },
   computer: { platform: "unknown", available: false, accessibility: false, screen_recording: "test_required", allowed_apps: [], policy: "computer-control/0.1" },
   computerBusy: false,
@@ -476,6 +477,8 @@ function renderAgentRuns() {
   const selected = runs.find((run) => run.id === state.selectedAgentRun) ?? runs[0] ?? null;
   if (selected) state.selectedAgentRun = selected.id;
   const skillOptions = state.agentRuntime.skills.map((skill) => `<option value="${escapeHtml(skill.id)}">${escapeHtml(skill.name)} · ${escapeHtml(skill.version)}</option>`).join("");
+  const driverOptions = (state.agentRuntime.driver_modes ?? [state.agentRuntime.driver_mode]).map((mode) => `<option value="${escapeHtml(mode)}" ${mode === state.agentDriverMode ? "selected" : ""}>${mode === "live" ? "Live isolated browser" : "Reference demo"}</option>`).join("");
+  const liveDriver = state.agentDriverMode === "live";
   const runRows = runs.length ? runs.map((run) => `
     <button class="agent-run-row ${run.id === selected?.id ? "is-selected" : ""}" type="button" data-agent-run="${escapeHtml(run.id)}">
       <span><strong>${escapeHtml(run.goal)}</strong><code>${escapeHtml(run.id)}</code></span>
@@ -501,13 +504,16 @@ function renderAgentRuns() {
       explanation: "Persisted local AgentRun state and audit evidence.",
     })}
     <section class="agent-task-composer" aria-labelledby="new-agent-task-title">
-      <div><p class="eyebrow">New Agent Task</p><h2 id="new-agent-task-title">Describe the goal</h2><p>The current driver is a safe reference environment. It demonstrates the complete loop but does not contact suppliers or control your Mac.</p></div>
+      <div><p class="eyebrow">New Agent Task</p><h2 id="new-agent-task-title">Describe the goal</h2><p>Live mode opens a visible isolated browser, searches the public page and records the real observation. Transactions, credentials and irreversible actions remain blocked.</p></div>
       <form id="agent-task-form">
         <label><span>Goal</span><textarea name="goal" required maxlength="4000" rows="4">${escapeHtml(state.agentGoal)}</textarea></label>
         <label><span>Skill</span><select name="skill_id">${skillOptions}</select></label>
+        <label><span>Driver</span><select name="driver_mode">${driverOptions}</select></label>
         <button class="run-button" type="submit" ${state.agentRunBusy ? "disabled" : ""}>${state.agentRunBusy ? "Running…" : "Run Agent"}</button>
       </form>
-      <div class="agent-driver-boundary">${provenance({ kind: "MOCK", source: "ReferenceBrowserEnvironment", explanation: "No external web request or purchase is performed in this sprint." })}<span>Replaceable browser/computer driver · approvals required for high-risk tools</span></div>
+      <div class="agent-driver-boundary">${provenance(liveDriver
+        ? { kind: "REAL", source: "PlaywrightBrowserEnvironment", explanation: "A visible isolated browser makes a real public web request; purchases remain blocked." }
+        : { kind: "MOCK", source: "ReferenceBrowserEnvironment", explanation: "No external web request is performed." })}<span>${liveDriver ? "Visible live research" : "Deterministic demonstration"} · approvals required for high-risk tools</span></div>
       ${state.agentRunNotice ? `<p class="agent-run-notice" role="status">${escapeHtml(state.agentRunNotice)}</p>` : ""}
     </section>
     <section class="agent-runtime-layout">
@@ -520,10 +526,16 @@ function renderAgentRuns() {
         ${selected.error ? `<div class="stream-error" role="alert">${escapeHtml(selected.error.code)} · ${escapeHtml(selected.error.summary)}</div>` : ""}` : emptyState("Select an agent run", "The selected run will show its current tool, evidence, approvals and final result.")}
       </article>
     </section>
-    ${boundary("This sprint uses deterministic reference drivers. It cannot purchase, pay, enter credentials, send external messages or control the computer without a future approved driver.")}`;
+    ${boundary("The live driver can open, search and inspect public pages. It cannot purchase, pay, enter credentials, send external messages or perform unrestricted computer control.")}`;
 
   document.querySelector("#agent-task-form")?.addEventListener("input", (event) => {
     if (event.target.name === "goal") state.agentGoal = event.target.value;
+  });
+  document.querySelector("#agent-task-form")?.addEventListener("change", (event) => {
+    if (event.target.name === "driver_mode") {
+      state.agentDriverMode = event.target.value;
+      renderAgentRuns();
+    }
   });
   document.querySelector("#agent-task-form")?.addEventListener("submit", startAgentRun);
   document.querySelectorAll("[data-agent-run]").forEach((button) => button.addEventListener("click", () => {
@@ -819,6 +831,7 @@ async function refreshAgentRuns({ render = true } = {}) {
     const response = await fetch("/agent-runs", { headers: { accept: "application/json" }, cache: "no-store" });
     if (!response.ok) return;
     state.agentRuntime = await response.json();
+    if (!(state.agentRuntime.driver_modes ?? []).includes(state.agentDriverMode)) state.agentDriverMode = state.agentRuntime.driver_mode ?? "reference";
     if (render && currentRoute() === "agent-runs" && !document.querySelector("#agent-task-form textarea:focus")) renderAgentRuns();
   } catch {
     // Agent Runtime errors are surfaced by task controls; background polling stays quiet.
@@ -831,8 +844,10 @@ async function startAgentRun(event) {
   const submitButton = event.currentTarget.querySelector('button[type="submit"]');
   const form = new FormData(event.currentTarget);
   state.agentGoal = String(form.get("goal") ?? "");
+  const driverMode = String(form.get("driver_mode") ?? state.agentRuntime.driver_mode ?? "reference");
+  state.agentDriverMode = driverMode;
   state.agentRunBusy = true;
-  state.agentRunNotice = "Running the deterministic planner against safe reference tools…";
+  state.agentRunNotice = driverMode === "live" ? "Opening the supervised live browser…" : "Running the deterministic reference demonstration…";
   if (submitButton) {
     submitButton.disabled = true;
     submitButton.textContent = "Running…";
@@ -841,7 +856,7 @@ async function startAgentRun(event) {
     const response = await fetch("/agent-runs", {
       method: "POST",
       headers: { accept: "application/json", "content-type": "application/json" },
-      body: JSON.stringify({ goal: state.agentGoal, skill_id: form.get("skill_id"), deterministic_test: true }),
+      body: JSON.stringify({ goal: state.agentGoal, skill_id: form.get("skill_id"), driver_mode: driverMode, deterministic_test: true }),
     });
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error?.summary ?? `Agent Runtime returned HTTP ${response.status}`);

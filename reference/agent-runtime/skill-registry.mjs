@@ -26,7 +26,7 @@ export function createDefaultSkillRegistry() {
   return new SkillRegistry().register({
     id: "product-research",
     name: "Product Research",
-    description: "Research a product through reference browser observations and summarize candidates without purchasing.",
+    description: "Research a product through an approved browser driver and summarize candidates without purchasing.",
     instructions_path: fileURLToPath(new URL("./skills/product-research.md", import.meta.url)),
     allowed_tools: ["browser.open", "browser.navigate", "browser.type", "browser.read"],
     version: "0.1.0",

@@ -5,14 +5,14 @@ export class DeterministicPlanner {
     if (skill.id !== "product-research") throw new AgentRuntimeError("planner_skill_unsupported", `Deterministic planner does not support ${skill.id}`);
     const { url, query } = parseProductResearchGoal(run.goal);
     const completed = run.observations.filter((observation) => observation.status === "completed").length;
-    if (completed === 0) return toolCall("browser.open", {}, "Open the isolated reference browser environment.");
+    if (completed === 0) return toolCall("browser.open", {}, "Open the isolated browser environment.");
     if (completed === 1) return toolCall("browser.navigate", { url }, `Navigate to the supplier page ${url}.`);
     if (completed === 2) return toolCall("browser.type", { selector: "searchbox", text: query }, `Enter the product query “${query}”.`);
     if (completed === 3) return toolCall("browser.read", { query, mode: "product_results" }, "Inspect the product results without opening a transaction.");
     const output = run.observations.at(-1)?.output ?? {};
     return {
       type: "complete",
-      summary: "Product research reference cycle completed.",
+      summary: "Product research cycle completed.",
       result: {
         status: "completed",
         summary: output.summary ?? "Product research completed",
@@ -20,10 +20,11 @@ export class DeterministicPlanner {
         supplier_url: url,
         products: Array.isArray(output.products) ? output.products : [],
         external_request_performed: output.external_request_performed === true,
-        limitations: [
-          "The default driver is a reference environment and does not contact the supplier.",
-          "No cart, purchase, payment, login or external message was attempted.",
-        ],
+        driver: output.driver ?? "unknown",
+        provenance: output.provenance ?? (output.external_request_performed === true ? "REAL" : "MOCK"),
+        limitations: output.external_request_performed === true
+          ? ["A live isolated browser inspected the public page.", "No cart, purchase, payment, login or external message was attempted."]
+          : ["The reference driver does not contact the supplier.", "No cart, purchase, payment, login or external message was attempted."],
       },
     };
   }
